@@ -83,10 +83,10 @@
     </div>
     <div id="stages"></div>
     <div class="card">
-      <h2>不請款名單（全部比賽共用）</h2>
+      <h2>不請款名單（<span id="noClaimYear"></span> 年，全部比賽共用）</h2>
       <div class="row">
         <textarea id="noClaim" rows="2" style="width:420px" placeholder="例如：丁少傑（一行一個，或用空白、頓號分開）" onchange="saveNoClaim()"></textarea>
-        <span class="muted">名單裡的人對局費欄會寫「不請款」、不算進合計。</span>
+        <span class="muted">名單裡的人對局費欄會寫「不請款」、不算進合計。每一年各一份，換上面的年份就換名單。</span>
       </div>
     </div>
     <div class="row">
@@ -110,7 +110,7 @@
      ・成績系統 results/y{年}：每一局的勝負（請款單上的○╳以這裡為準）
      ・對局費系統 fees/y{年} 的獎金規則＋ ../fee/index.html 裡 @@ENGINE 那段程式（RULES、sheetRules），
                  算法跟對局費系統同一份，不另寫
-   自己存的：Firestore claim/settings { rates:{ "賽名|階段": {win,lose} }, noClaim:[姓名…] }（只存「改過的費率」與不請款名單）
+   自己存的：Firestore claim/settings { rates:{ "賽名|階段": {win,lose} }, noClaim:{ "年":[姓名…] } }（只存「改過的費率」與不請款名單）
             ← 規則還沒加時改存這台電腦的 localStorage
    畫面上手動改的格子、備註（2026-11-27 起）存雲端 claim/settings 的 edits/notes，全部電腦共用；第三行表頭只存這台電腦。
    ============================================================================ */
@@ -214,17 +214,23 @@ async function loadSettings(){
   try{
     const s = await fb.db.collection('claim').doc('settings').get({source:'server'});
     const d = s.exists ? s.data() : {};
-    SETTINGS = {rates: d.rates ? JSON.parse(d.rates) : {}, noClaim: d.noClaim ? JSON.parse(d.noClaim) : [], heads: d.heads ? JSON.parse(d.heads) : {},
+    SETTINGS = {rates: d.rates ? JSON.parse(d.rates) : {}, noClaim: normNoClaim(d.noClaim ? JSON.parse(d.noClaim) : {}), heads: d.heads ? JSON.parse(d.heads) : {},
       edits: d.edits ? JSON.parse(d.edits) : {}, notes: d.notes ? JSON.parse(d.notes) : {}};
     SETTINGS_REMOTE = true;
   }catch(e){
     SETTINGS_REMOTE = false;
-    SETTINGS = LOCAL.settings || {rates:{}, noClaim:[], heads:{}};
+    SETTINGS = LOCAL.settings || {rates:{}, noClaim:{}, heads:{}};
+    SETTINGS.noClaim = normNoClaim(SETTINGS.noClaim);
     SETTINGS.heads = SETTINGS.heads || {};
     console.warn('claim/settings 讀不到，改存本機', e);
   }
-  $('#noClaim').value = (SETTINGS.noClaim||[]).join('\n');
+  showNoClaim();
 }
+/* 不請款名單分年份（使用者 2026-12-01：丁少傑 2025 請款、2026 不請款）。
+   舊資料是一個陣列（2026-11 建的）→ 當作 2026 年的 */
+function normNoClaim(v){ if(Array.isArray(v)) return v.length ? {'2026': v} : {}; return (v && typeof v==='object') ? v : {}; }
+function noClaimList(){ return (SETTINGS.noClaim||{})[String(YEAR)] || []; }
+function showNoClaim(){ $('#noClaim').value = noClaimList().join('\n'); const t = $('#noClaimYear'); if(t) t.textContent = YEAR; }
 let setTimer = null;
 function saveSettings(){
   clearTimeout(setTimer);
@@ -239,7 +245,8 @@ function saveSettings(){
   }, 500);
 }
 function saveNoClaim(){
-  SETTINGS.noClaim = [...new Set($('#noClaim').value.split(/[\s,，、;；]+/).map(clean).filter(Boolean))];
+  SETTINGS.noClaim = normNoClaim(SETTINGS.noClaim);
+  SETTINGS.noClaim[String(YEAR)] = [...new Set($('#noClaim').value.split(/[\s,，、;；]+/).map(clean).filter(Boolean))];
   saveSettings(); renderAll();
 }
 
@@ -366,7 +373,7 @@ function analyzeStruct(key, rec, ev, pool){
     const labels = [...new Set(c.rounds.map(ri=>cleanRoundLabel(S.rounds[ri].label)))].map(l=>c.nLayers>1 ? l+' 第'+(c.layer+1)+'局' : l);
     const ms = c.ids.map(mid=>M[mid]);
     const dates = [...new Set(ms.filter(m=>m.game).map(m=>m.game.d))].sort((a,b)=>dnum(a)-dnum(b));
-    return {id:'c'+ci, ci, label: labels.join('／'), labels, dates, ms, nGames: ms.filter(m=>m.game).length,
+    return {id:'c'+ci, ci, label: labels.join('／'), labels, dates, hdDates: mainDates(ms.filter(m=>m.game).map(m=>m.game.d)), ms, nGames: ms.filter(m=>m.game).length,
             nPlanned: ms.filter(m=>m.names[0] && m.names[1]).length};
   });
   return buildRows(key, rec, ev, pool, allCols, used, M, S, null, topDownOrder(S, M, adv, roundOf, resolve));
@@ -393,6 +400,16 @@ function topDownOrder(S, M, adv, roundOf, resolve){
   order.forEach(dfs);
   return pos;
 }
+
+/* 表頭只寫「正賽日」（使用者 2026-12-01：改期的那盤不寫，以正賽時間為準）：
+   賽程表存檔沒有日期（日期印在底圖上），所以從成績系統推：同一欄裡某一天只有 1 盤、別天有 3 盤以上 → 當作改期／補賽。
+   例：第17屆海峰盃64強 1/6×14、1/7×1、1/13×17 → 表頭「01/06、01/13」；8強 2/17×3、2/23×1 → 「02/17」。那盤的勝負、金額照算 */
+function mainDates(ds){
+  const cnt = {}; ds.forEach(d=>{ cnt[d] = (cnt[d]||0)+1; });
+  const all = Object.keys(cnt).sort((a,b)=>dnum(a)-dnum(b)), mx = Math.max(0, ...Object.values(cnt));
+  return mx>=3 ? all.filter(d=>cnt[d]>1) : all;
+}
+const hdD = c => c.hdDates || c.dates;
 
 /* 沒有賽程表結構的階段（例如很早就封存的）：只用成績系統，依日期分欄，同一天下兩盤的分成兩欄 */
 function analyzeByDate(key, rec, ev, pool){
@@ -424,7 +441,7 @@ function buildRows(key, rec, ev, pool, allCols, used, M, S, resStages, posOf){
   if(!st.cols) st.cols = allCols.filter(c=>c.nGames>0).map(c=>c.id);
   const selIds = new Set(st.cols);
   const sel = allCols.filter(c=>selIds.has(c.id));
-  const noClaim = new Set(SETTINGS.noClaim||[]);
+  const noClaim = new Set(noClaimList());
   const P = {};
   let firstSeen = 0;
   const player = n => P[n] = P[n] || {name:n, seat:null, seen:firstSeen++, cells:{}};
@@ -571,7 +588,7 @@ function defaultHeads(model){
     const a = sel[0].labels[0], b = sel[sel.length-1].labels[sel[sel.length-1].labels.length-1];
     rounds = a===b ? a : a+'~'+b;
   }
-  const ds = sel.flatMap(c=>c.dates).sort((a,b)=>dnum(a)-dnum(b));
+  const ds = sel.flatMap(hdD).sort((a,b)=>dnum(a)-dnum(b));
   const ymd = d => { const p = String(d).split(/[.\/]/); return YEAR+p[0].padStart(2,'0')+(p[1]||'').padStart(2,'0'); };
   let range = '';
   if(ds.length){ range = ymd(ds[0]); if(ds[ds.length-1]!==ds[0]) range += '-'+ymd(ds[ds.length-1]).slice(4); }
@@ -612,7 +629,7 @@ function fillYearSelect(){
   sel.innerHTML = [y0, y0-1].map(y=>'<option value="'+y+'">'+y+'</option>').join('');
   sel.value = YEAR;
 }
-async function changeYear(){ YEAR = Number($('#yearSel').value); await loadYear(); renderAll(); }
+async function changeYear(){ YEAR = Number($('#yearSel').value); await loadYear(); showNoClaim(); renderAll(); }
 function changePreset(){ LOCAL.preset = $('#presetSel').value; saveLocal(); renderAll(); }
 function stageKeysOfPreset(){ const p = presetList().find(p=>p.id===LOCAL.preset); return p ? p.keys : []; }
 function toggleStage(key, on){ stLocal(key).on = on; saveLocal(); renderAll(); }
@@ -698,7 +715,7 @@ function renderStage(model){
   // 欄
   html += '<h3>要放進請款單的輪次</h3><div class="row">';
   const selIds = new Set(st.cols||[]);
-  html += model.allCols.map(c=>'<label class="chk'+(selIds.has(c.id)?' on':'')+'"><input type="checkbox" '+(selIds.has(c.id)?'checked':'')+' onchange="toggleCol('+kk+',\''+c.id+'\',this.checked)"> '+esc(c.label)+' <span class="muted">'+(c.dates.length?c.dates.map(md).join('、'):'')+' '+c.nGames+(c.nPlanned>c.nGames?'/'+c.nPlanned:'')+'盤</span></label>').join('');
+  html += model.allCols.map(c=>'<label class="chk'+(selIds.has(c.id)?' on':'')+'"><input type="checkbox" '+(selIds.has(c.id)?'checked':'')+' onchange="toggleCol('+kk+',\''+c.id+'\',this.checked)"> '+esc(c.label)+' <span class="muted">'+(hdD(c).length?hdD(c).map(md).join('、'):'')+(c.dates.length>hdD(c).length?'（改期 '+c.dates.filter(d=>hdD(c).indexOf(d)<0).map(md).join('、')+' 不寫進表頭）':'')+' '+c.nGames+(c.nPlanned>c.nGames?'/'+c.nPlanned:'')+'盤</span></label>').join('');
   html += '</div>';
   // 表頭
   html += '<h3>表頭 <button class="linkbtn" onclick="resetHeads('+kk+')">恢復預設</button></h3><div class="heads">';
@@ -731,7 +748,7 @@ function renderPreview(model){
   const k = model.key, kk = "'"+k+"'", sel = model.sel;
   if(!sel.length) return '<p class="muted">沒有勾選輪次。</p>';
   let h = '<div class="scroll"><table class="pv"><tr><th rowspan="2">序</th><th rowspan="2">姓名</th>';
-  sel.forEach(c=>{ h += '<th colspan="2">'+esc((c.dates.map(md).join('、')+' '+c.label).trim())+'</th>'; });
+  sel.forEach(c=>{ h += '<th colspan="2">'+esc((hdD(c).map(md).join('、')+' '+c.label).trim())+'</th>'; });
   h += '<th rowspan="2">合計</th><th rowspan="2">備註</th></tr><tr>';
   sel.forEach(()=>{ h += '<th>成績</th><th>對局費</th>'; });
   h += '</tr>';
@@ -793,7 +810,7 @@ function writeSheet(wb, model, usedNames){
     const col = C0+2+ci*2;
     ws.mergeCells(H1, col, H1, col+1);
     // 日期一行、階段一行（使用者 2026-11-27 調過的檔案）
-    hd(H1, col, [c.dates.map(md).join('、'), c.label].filter(Boolean).join('\n'), 9);
+    hd(H1, col, [hdD(c).map(md).join('、'), c.label].filter(Boolean).join('\n'), 9);
     hd(H2, col, '成績'); hd(H2, col+1, '對局費', 10, true);
   });
   ws.mergeCells(H1, CL-1, H2, CL-1); hd(H1, CL-1, '合計', 10, true);
