@@ -617,8 +617,11 @@ const PRESET_TOURNAMENTS = [
     title: '海峰盃職業圍棋賽',
     org: '財團法人培生海峰文教基金會／海峰棋院',
     stages: [
-      { name:'本賽', type:'single', defaultCount:64, pairing:'sequential', advance:'', customBracket:'haifeng64' },
-      { name:'決賽', type:'single', defaultCount:2, customBracket:'haifengFinal' }
+      { name:'本賽', type:'single', defaultCount:64, pairing:'sequential', advance:'', customBracket:'haifeng64', menuOrder:1 },
+      { name:'決賽', type:'single', defaultCount:2, customBracket:'haifengFinal', menuOrder:2 },
+      /* 2026-12-01 加：初賽（資格賽）12 人 6 場，勝者自動進本賽 64、63、62、61、60、59 號。
+         接在陣列最後面（index 2）才不會動到本賽／決賽已經存的資料，畫面順序靠 menuOrder 排成 初賽→本賽→決賽。 */
+      { name:'初賽', type:'single', defaultCount:12, pairing:'sequential', advance:'', customBracket:'haifengQual', menuOrder:0 }
     ]
   },
   {
@@ -1083,7 +1086,7 @@ const FULL_IMAGE_WIDTHS = {
   'images/xuanle_prelim.jpg':3968, 'images/zhonghuan69.jpg':6532, 'images/xuanle_final.jpg':2646,
   'images/qixian2.jpg':2309, 'images/longxing2.jpg':3402, 'images/qiwang19_challenge.jpg':2646, 'images/daxue2026.jpg':3240,
   'images/guoshou22_challenge.jpg':2646, 'images/peidui2026.jpg':893,
-  'images/haifeng64.jpg':6516, 'images/haifeng_final.jpg':783
+  'images/haifeng64.jpg':6516, 'images/haifeng_final.jpg':783, 'images/haifeng_qual.jpg':2634
 };
 function fullImageWidth(url, img){ return FULL_IMAGE_WIDTHS[url] || img.naturalWidth; }
 
@@ -3605,6 +3608,164 @@ function hffFinalistsFromMain(){
   const rec = savedBrackets[bracketKey('haifeng', 0)];
   if(!rec || !rec.stConfig || !rec.dom || !rec.dom.inputs) return ['', ''];
   return [0,1].map(function(i){ return String(rec.dom.inputs[inputId(rec.stConfig.id, 'hf_fin', i)]||'').trim(); });
+}
+
+/* ============ 海峰盃 初賽（2026-12-01）============
+   images/haifeng_qual.jpg（2634×2461，第17屆初賽圖擦掉名字）：12 人 6 場，01 對 02 … 11 對 12，
+   每場勝者進本賽指定籤位（底圖印「入64」「入63」…「入59」），跟棋王資格賽→初賽同一套跨階段自動晉級：
+   champ 顯示格掛 target（本賽籤號）＋targetKind:'haifeng64'，toggleWinner 看到就呼叫 pushHfqChampionToMain；
+   本賽後產生的話，generateStage 會呼叫 pullHfqChampionsIntoMain 把已經決定的勝者帶進去。
+   格子座標是 Python 量的紅框「內側」（像素）。字照原圖：細體（300）黑字、約 0.97 格高、置中，兩個字中間空一格。 */
+const HFQ_IMAGE_URL = 'images/haifeng_qual.jpg';
+const HFQ = { W:2634, H:2461, w:302, h:82,
+  /* 12 個籤位格（01~12）左上角 */
+  seats: [[249,787],[249,927],[249,1095],[249,1235],[249,1416],[249,1557],
+          [1408,781],[1408,922],[1408,1096],[1408,1236],[1411,1412],[1411,1553]],
+  /* 6 個勝者格左上角＋要進的本賽籤號 */
+  champs: [[942,860,64],[942,1168,63],[942,1479,62],[2102,851,61],[2102,1165,60],[2099,1484,59]] };
+function buildHfqMatches(){
+  const ms = [];
+  HFQ.champs.forEach(function(c, i){
+    ms.push({ id:'hfq'+i+'_m0', slots:[{seed:2*i+1,isBye:false},{seed:2*i+2,isBye:false}], advanceTo:{matchId:'hfq'+i+'_champ', slotIndex:0} });
+    ms.push({ id:'hfq'+i+'_champ', slots:[{seed:null,isBye:false}], advanceTo:null, target:c[2], targetKind:'haifeng64' });
+  });
+  return ms;
+}
+function hfqRect(m, slotIdx){
+  const i = parseInt(m.id.slice(3), 10);
+  const p = m.slots.length===1 ? HFQ.champs[i] : HFQ.seats[2*i+slotIdx];
+  return { x:p[0]/HFQ.W*100, y:p[1]/HFQ.H*100, w:HFQ.w/HFQ.W*100, h:HFQ.h/HFQ.H*100 };
+}
+/* 本賽（haifeng64）裡某個籤號在哪一格：靜態查表，不倚賴本賽有沒有開在畫面上 */
+function hf64SeedLocation(seedNum){
+  const r0 = buildHf64Matches().rounds[0];
+  for(let i=0;i<r0.length;i++){
+    for(let j=0;j<2;j++){ if(r0[i].slots[j].seed===seedNum) return {matchId:r0[i].id, slotIndex:j}; }
+  }
+  return null;
+}
+function pushHfqChampionToMain(targetSeedNum, name){
+  const mainKey = bracketKey('haifeng', 0);
+  const rec = savedBrackets[mainKey];
+  if(!rec) return;
+  const loc = hf64SeedLocation(targetSeedNum);
+  if(!loc) return;
+  const mainStageId = rec.stConfig.id;
+  const elId = inputId(mainStageId, loc.matchId, loc.slotIndex);
+  if(!rec.dom) rec.dom = {inputs:{}, badges:{}, winners:[], losers:[]};
+  if(!rec.dom.inputs) rec.dom.inputs = {};
+  rec.dom.inputs[elId] = name || '';
+  if(activeBracketKey === mainKey){
+    const el = document.getElementById(elId);
+    if(el) el.value = name || '';
+    if(zhRedrawFns[mainStageId]) zhRedrawFns[mainStageId]();
+  }
+  saveState();
+}
+function pullHfqChampionsIntoMain(mainStageId){
+  const rec = savedBrackets[bracketKey('haifeng', 2)];
+  if(!rec || !rec.dom || !rec.dom.inputs) return;
+  const qualStageId = rec.stConfig.id;
+  buildHfqMatches().forEach(function(m){
+    if(!m.target) return;
+    const name = rec.dom.inputs[inputId(qualStageId, m.id, 0)] || '';
+    if(!name) return;
+    const loc = hf64SeedLocation(m.target);
+    if(loc) setSlotName(mainStageId, loc.matchId, loc.slotIndex, name);
+  });
+}
+function drawHfq(ctx, rootEl, W, H){
+  const family = '"Noto Sans CJK TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
+  ctx.fillStyle = '#111';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  rootEl.querySelectorAll('.zh-slot.hfq-slot').forEach(function(slotEl){
+    const inputEl = slotEl.querySelector('.zh-slot-input');
+    const name = inputEl ? inputEl.value.trim() : '';
+    if(!name) return;
+    const x = parseFloat(slotEl.style.left)/100*W, y = parseFloat(slotEl.style.top)/100*H;
+    const w = parseFloat(slotEl.style.width)/100*W, h = parseFloat(slotEl.style.height)/100*H;
+    const text = hfPadName(name);
+    let fs = Math.round(h*0.97);
+    ctx.font = '300 '+fs+'px '+family;
+    while(fs>6 && ctx.measureText(text).width > w*0.94){ fs--; ctx.font = '300 '+fs+'px '+family; }
+    ctx.fillText(text, x+w/2, y+h/2-h*0.02);
+  });
+}
+function renderHfqOverlay(st){
+  const stageId = st.id;
+  const allMatches = buildHfqMatches();
+  const wrap = document.createElement('div');
+  wrap.className = 'zh-overlay-wrap';
+  const img = document.createElement('img');
+  img.src = viewImageUrl(HFQ_IMAGE_URL);
+  img.className = 'zh-overlay-img';
+  img.draggable = false;
+  wrap.appendChild(img);
+  attachOverlayLoadingHint(wrap, img);
+  const canvasEl = document.createElement('canvas');
+  canvasEl.className = 'zh-overlay-canvas';
+  wrap.appendChild(canvasEl);
+  function doRedraw(){
+    if(!img.naturalWidth) return;
+    if(canvasEl.width!==img.naturalWidth || canvasEl.height!==img.naturalHeight){
+      canvasEl.width = img.naturalWidth; canvasEl.height = img.naturalHeight;
+    }
+    const ctx = canvasEl.getContext('2d');
+    ctx.clearRect(0,0,canvasEl.width,canvasEl.height);
+    drawHfq(ctx, wrap, canvasEl.width, canvasEl.height);
+  }
+  zhRedrawFns[stageId] = doRedraw;
+  img.addEventListener('load', doRedraw);
+  allMatches.forEach(function(m){
+    matchRegistry[stageId][m.id] = m;
+    m.slots.forEach(function(slot, slotIdx){
+      const r = hfqRect(m, slotIdx);
+      const isDisplayOnly = m.slots.length===1;
+      const container = document.createElement('div');
+      container.id = slotWrapId(stageId, m.id, slotIdx);
+      container.className = 'zh-slot hfq-slot' + (isDisplayOnly ? ' zh-champion-slot' : '');
+      container.style.left = r.x+'%'; container.style.top = r.y+'%';
+      container.style.width = r.w+'%'; container.style.height = r.h+'%';
+      const el = document.createElement('input');
+      el.type = 'text'; el.readOnly = true;
+      el.id = inputId(stageId, m.id, slotIdx);
+      el.className = 'zh-slot-input' + (isDisplayOnly ? ' zh-champion-input' : '');
+      if(!isDisplayOnly) container.addEventListener('click', function(){ toggleWinner(stageId, m.id, slotIdx); });
+      container.appendChild(el);
+      wrap.appendChild(container);
+      const badge = document.createElement('span');
+      badge.id = seedBadgeId(stageId, m.id, slotIdx);
+      badge.className = 'seed-badge';
+      badge.style.display = 'none';
+      badge.textContent = (slot && slot.seed!=null) ? String(slot.seed) : '';
+      wrap.appendChild(badge);
+    });
+  });
+  if(img.complete && img.naturalWidth) doRedraw();
+  setTimeout(doRedraw, 0);
+  /* 列印／對陣文字只要 6 場配對賽；label 不叫「初賽」免得標題印成「初賽　初賽」 */
+  const pairMatches = allMatches.filter(function(m){ return m.slots.length===2; });
+  return {wrap, data:{rounds:[pairMatches], hasChampion:false, irregularPrefix:0, customLabels:['對戰表']}};
+}
+function downloadHfqComposite(){
+  const img = new Image();
+  img.onload = function(){
+    const W = fullImageWidth(HFQ_IMAGE_URL, img), H = img.naturalHeight * W / img.naturalWidth;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, W, H);
+    drawHfq(ctx, document.getElementById('output'), W, H);
+    canvas.toBlob(function(blob){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (currentBracket.title||'賽程圖')+'_'+(currentBracket.stageName||'')+'.jpg';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 'image/jpeg', 0.92);
+  };
+  img.src = viewImageUrl(HFQ_IMAGE_URL);
 }
 
 /* ============ 2026 全國大學生圍棋十傑賽（2026-11-04）============
@@ -6580,6 +6741,9 @@ function renderSingleElimStage(st){
   if(st.customBracket==='haifengFinal'){
     return renderHffOverlay(st);
   }
+  if(st.customBracket==='haifengQual'){
+    return renderHfqOverlay(st);
+  }
   if(st.customBracket==='daxue2026' || st.customBracket==='peidui2026'){
     return renderDaxue2026Overlay(st);
   }
@@ -6634,7 +6798,7 @@ function renderStage(st, title){
   section.className='stage-block';
   const isOverlay = (st.customBracket==='qiwang19circle') || (st.customBracket==='qiwang20prelim') || (st.customBracket==='qiwang20fusai') || (st.customBracket==='guoshou22') || (st.customBracket==='qiwang20qualifier') || (st.customBracket==='zhonghuan69')
     || (st.customBracket==='kuaiqi7prelimImg' && st.count===39 && KUAIQI7_PRELIM_IMAGE_URL && KUAIQI7_PRELIM_IMAGE_URL.indexOf('PLACEHOLDER')!==0)
-    || st.customBracket==='xuanlePrelim' || st.customBracket==='xuanleMain48' || st.customBracket==='xuanleFinal' || st.customBracket==='qixian2' || st.customBracket==='longxing2' || st.customBracket==='qiwang19challenge' || st.customBracket==='daxue2026' || st.customBracket==='guoshou22challenge' || st.customBracket==='peidui2026' || st.customBracket==='haifeng64' || st.customBracket==='haifengFinal';
+    || st.customBracket==='xuanlePrelim' || st.customBracket==='xuanleMain48' || st.customBracket==='xuanleFinal' || st.customBracket==='qixian2' || st.customBracket==='longxing2' || st.customBracket==='qiwang19challenge' || st.customBracket==='daxue2026' || st.customBracket==='guoshou22challenge' || st.customBracket==='peidui2026' || st.customBracket==='haifeng64' || st.customBracket==='haifengFinal' || st.customBracket==='haifengQual';
   if(!isOverlay){
     const header=document.createElement('div');
     header.className='stage-header';
@@ -6860,6 +7024,7 @@ function toggleWinner(stageId, matchId, slotIndex){
       const advMatch = matchRegistry[stageId] && matchRegistry[stageId][match.advanceTo.matchId];
       if(advMatch && advMatch.target){
         if(advMatch.targetKind==='qiwang20prelim'){ pushQiwang20QualifierChampionToPrelim(advMatch.target, name); }
+        else if(advMatch.targetKind==='haifeng64'){ pushHfqChampionToMain(advMatch.target, name); }
         else { pushXuanleChampionToMain(advMatch.target, name); }
       }
       /* 2026-10-08：玄樂盃本賽的「小組冠軍」顯示格（TL_champ 等，只有一格、不能點）自己還有 advanceTo
@@ -6892,6 +7057,7 @@ function toggleWinner(stageId, matchId, slotIndex){
       const advMatch = matchRegistry[stageId] && matchRegistry[stageId][match.advanceTo.matchId];
       if(advMatch && advMatch.target){
         if(advMatch.targetKind==='qiwang20prelim'){ pushQiwang20QualifierChampionToPrelim(advMatch.target, ''); }
+        else if(advMatch.targetKind==='haifeng64'){ pushHfqChampionToMain(advMatch.target, ''); }
         else { pushXuanleChampionToMain(advMatch.target, ''); }
       }
     }
@@ -7273,7 +7439,10 @@ function renderStageEntry(){
          '<p class="hint" style="margin-top:0;">固定 32 個籤位，照籤號貼「01 姓名」～「32 姓名」（01 對 02、03 對 04…）。</p>')
     : stageDef.customBracket==='haifeng64'
       ? ('<input type="hidden" id="opCount" value="64">'+
-         '<p class="hint" style="margin-top:0;">固定 64 個籤位，照籤號貼「01 姓名」～「64 姓名」，位置照底圖（左上 01 對 64、32 對 33…）。籤號會畫在名字前面（例「01賴均輔」）。</p>')
+         '<p class="hint" style="margin-top:0;">固定 64 個籤位，照籤號貼「01 姓名」～「64 姓名」，位置照底圖（左上 01 對 64、32 對 33…）。籤號會畫在名字前面（例「01賴均輔」）。59～64 號是初賽勝者，初賽點過勝負的會自動帶入，可以不用貼。</p>')
+    : stageDef.customBracket==='haifengQual'
+      ? ('<input type="hidden" id="opCount" value="12">'+
+         '<p class="hint" style="margin-top:0;">初賽固定 12 人，照籤號貼「01 姓名」～「12 姓名」（01 對 02、03 對 04…）。點勝者後，勝者會自動進本賽：01/02→64 號、03/04→63、05/06→62、07/08→61、09/10→60、11/12→59。</p>')
     : stageDef.customBracket==='haifengFinal'
       ? ('<input type="hidden" id="opCount" value="2">'+
          '<p class="hint" style="margin-top:0;">決賽兩位選手：<b>01＝海報左邊那位</b>、<b>02＝右邊那位</b>（名字格底色：01 綠、02 橙）。本賽已經打完的話，下面會自動帶入中央兩格的名字，確認一下就可以按產生。</p>')
@@ -7489,7 +7658,8 @@ function generateStage(){
   const built=renderStage(st, opState.title);
   out.appendChild(built.section);
   if(st.customBracket==='xuanleMain48'){ pullXuanlePrelimChampionsIntoMain(id); } /* 把「初賽」已經確定的優勝者先帶進來，不用等使用者手動貼 */
-  if(st.customBracket==='qiwang20prelim'){ pullQiwang20QualifierChampionsIntoPrelim(id); } /* 把「資格賽」已經確定的優勝者先帶進來，避免使用者先做完資格賽、隔一段時間才產生初賽而錯過即時push */
+  if(st.customBracket==='qiwang20prelim'){ pullQiwang20QualifierChampionsIntoPrelim(id); }
+  if(st.customBracket==='haifeng64'){ pullHfqChampionsIntoMain(id); } /* 海峰盃：初賽已經決定的勝者帶進 59~64 號 */ /* 把「資格賽」已經確定的優勝者先帶進來，避免使用者先做完資格賽、隔一段時間才產生初賽而錯過即時push */
 
   let filled=0; const notFound=[];
   entrants.forEach(function(e){
@@ -9233,6 +9403,10 @@ function downloadBracketSVG(){
   }
   if(currentStConfig && currentStConfig.customBracket==='haifengFinal'){
     downloadHffComposite();
+    return;
+  }
+  if(currentStConfig && currentStConfig.customBracket==='haifengQual'){
+    downloadHfqComposite();
     return;
   }
   if(currentStConfig && currentStConfig.customBracket==='qiwang19challenge'){
