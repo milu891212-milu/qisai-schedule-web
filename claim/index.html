@@ -1238,9 +1238,11 @@ async function downloadFull(){
   // 工作費批次
   const batchesAll = allBatches(plan);
   const hasRows = b => sd.rows.some(x=>(x.b||'（未分類）')===b && (x.n || x.a!==''));
-  let formBatches = batchesAll.filter(hasRows);
-  const workBatches = formBatches.slice();
-  if(!formBatches.length) formBatches = planBatches(plan);          // 還沒填工作費 → 先印空白請款單
+  const workBatches = batchesAll.filter(hasRows);
+  // 請款單固定順序（照報帳本照片）：決賽那張排第一個分頁，其他（16+8+4強、前幾輪）倒著排在「工作費」後面；
+  // 賽程表推出來的每一批都印（沒填就是空白請款單），自己打的批次有資料才印、接在最後
+  const pb = planBatches(plan);
+  const formBatches = pb.concat(workBatches.filter(b=>pb.indexOf(b)<0));
   const staffNames = []; sd.rows.forEach(r=>{ if(r.n && staffNames.indexOf(r.n)<0) staffNames.push(r.n); });
   const workOf = (n, b) => sd.rows.filter(r=>r.n===n && (r.b||'（未分類）')===b).reduce((a, r)=>a+feeNum(r.a), 0);
   const rq = b => rocDate(batchDates(b).rq, true);
@@ -1278,7 +1280,7 @@ async function downloadFull(){
     sd.rows.filter(x=>(x.b||'（未分類）')===b && (x.n || x.a!=='')).map(x=>({d:dayText(x.d), n:x.n, c:x.c, a:x.a, note:x.note})));
 
   // 3. 最後一批工作費請款單
-  const lastForm = formBatches[formBatches.length-1];
+  const lastForm = pb[pb.length-1];
   if(lastForm) writeWorkForm(lastForm);
   // 4. 最後一輪（逐輪明細）
   if(detCols.length) writeDet(detCols[detCols.length-1]);
@@ -1318,7 +1320,7 @@ async function downloadFull(){
     t.totCol = 2+wbList.length; return t;
   })();
   // 8. 其他工作費請款單（倒過來：16+8+4強、前幾輪…）
-  formBatches.slice(0, -1).reverse().forEach(writeWorkForm);
+  pb.slice(0, -1).reverse().concat(formBatches.slice(pb.length)).forEach(writeWorkForm);
   // 9. 冠亞軍獎金（代扣稅款留空手填，淨額＝金額－代扣稅款）
   const pz = (()=>{
     const cols = [{g:'姓  名', w:13, t:'name'}, {g:'內容摘要', w:14, t:'text'}, {g:'金  額', w:14, t:'num'}, {g:'代扣稅款', w:14, t:'num'}, {g:'淨  額', w:14, t:'num'}];
