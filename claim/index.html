@@ -1126,10 +1126,10 @@ function writeMarkSheet(wb, used, name, titles, cols, rows){
     const L = colLetter(C0+3+ci*2), t = rows.reduce((a, p)=>a+(p.cells[ci] ? feeNum(p.cells[ci].fee) : 0), 0); grand += t;
     const nGames = rows.filter(p=>p.cells[ci] && /[○╳]/.test(p.cells[ci].mark||'')).length/2;
     const g = ws.getCell(RT, C0+2+ci*2); g.value = nGames ? Math.ceil(nGames)+'盤' : ''; g.font = XS.font(10); g.alignment = XS.center;
-    numCell(ws.getCell(RT, C0+3+ci*2), {formula:'SUM('+L+R0+':'+L+Math.max(R0, RL)+')', result:t}, true);
+    numCell(ws.getCell(RT, C0+3+ci*2), RL>=R0 ? {formula:'SUM('+L+R0+':'+L+RL+')', result:t} : 0, true);
   });
   const LG = colLetter(CL-1);
-  numCell(ws.getCell(RT, CL-1), {formula:'SUM('+LG+R0+':'+LG+Math.max(R0, RL)+')', result:grand}, true);
+  numCell(ws.getCell(RT, CL-1), RL>=R0 ? {formula:'SUM('+LG+R0+':'+LG+RL+')', result:grand} : 0, true);
   boxBorders(ws, H1, RT, C0, CL, H2, RT);
   signRow(ws, RT+2, C0, CL);
   ws.pageSetup.printTitlesRow = H1+':'+H2;
@@ -1150,6 +1150,8 @@ function writeAmountSheet(wb, used, name, titles, heads, rows, opt){
   hd(CT, opt.totalHead || '合計', true); if(opt.note) hd(CL, '備註');
   ws.getRow(H).height = 34;
   const R0 = H+1;
+  // 沒資料時留空白列給人手填（也避免合計公式 SUM(D5:D5) 參照到自己＝循環參照）
+  rows = rows.slice(); while(rows.length < (opt.minRows||1)) rows.push({seat:'', name:'', vals:[]});
   rows.forEach((p, i)=>{
     const r = R0+i; ws.getRow(r).height = 21;
     numCell(ws.getCell(r, C0), p.seat==null ? i+1 : p.seat);
@@ -1172,7 +1174,7 @@ function writeAmountSheet(wb, used, name, titles, heads, rows, opt){
     if((opt.textCols||[]).indexOf(c-C0-2)>=0) continue;   // 文字欄（內容摘要）不加總
     const L = colLetter(c);
     let t = 0; for(let r=R0; r<=RL; r++){ const v = ws.getCell(r, c).value; t += v && v.formula ? (v.result||0) : feeNum(v); }
-    numCell(ws.getCell(RT, c), {formula:'SUM('+L+R0+':'+L+Math.max(R0, RL)+')', result:t}, true);
+    numCell(ws.getCell(RT, c), {formula:'SUM('+L+R0+':'+L+RL+')', result:t}, true);
     totals[c-C0-2] = {ref: sref(ws, L+RT), value: t};
   }
   boxBorders(ws, H, RT, C0, CL, H, RT);
@@ -1206,7 +1208,7 @@ async function downloadFull(){
   const wsSum = addWs(wb, used, '彙總', false);
   /* 2. 獎金 */
   const pz = writeAmountSheet(wb, used, '獎金', [org, title, '冠亞軍獎金'], ['內容摘要'],
-    prize.map((x, i)=>({seat:i+1, name:x.n, vals:[x.l], total: x.a===''?'':feeVal(x.a)})), {totalHead:'金額', textCols:[0]});
+    prize.map((x, i)=>({seat:i+1, name:x.n, vals:[x.l], total: x.a===''?'':feeVal(x.a)})), {totalHead:'金額', textCols:[0], minRows:2});
   /* 3. 對局費-全年 */
   const yHeads = detCols.map(c=>c.label).concat(amtCols.length ? [amtCols.map(c=>c.label).join('+')] : []);
   const yRows = people.map((n, i)=>({seat:i+1, name:n, vals: detCols.map(c=>feeOf(n, c)).concat(amtCols.length ? [sumFees(n, amtCols)] : [])}))
@@ -1215,7 +1217,7 @@ async function downloadFull(){
   const yr = writeAmountSheet(wb, used, '對局費-全年', [org, YEAR+title+'對局費'], yHeads.map(h=>h+'\n給付金額'), yRows, {blankZero:true});
   /* 4. 工作費-全年 */
   const wr = writeAmountSheet(wb, used, '工作費-全年', [org, YEAR+title+'工作費'], batches.length ? batches : ['給付金額'],
-    staffNames.map((n, i)=>({seat:i+1, name:n, vals: batches.map(b=>workOf(n, b)||'')})), {seqHead:'項次', blankZero:true});
+    staffNames.map((n, i)=>({seat:i+1, name:n, vals: batches.map(b=>workOf(n, b)||'')})), {seqHead:'項次', blankZero:true, minRows:5});
   /* 5. 扣繳憑單（先不算稅、健保） */
   const kNames = yRows.map(p=>p.name);
   staffNames.forEach(n=>{ if(kNames.indexOf(n)<0) kNames.push(n); });
