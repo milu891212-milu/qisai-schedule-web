@@ -398,6 +398,24 @@ function topDownOrder(S, M, adv, roundOf, resolve){
   };
   order.filter(mid=>!target[mid]).forEach(dfs);   // 沒有再往下晉級的場次＝根（決賽、或這個階段的最後一輪）
   order.forEach(dfs);
+  /* 四個分區（8強那一輪的 4 場）依區內最小籤號排：1號區→2號區→3號區→4號區（使用者 2026-12-01：照海峰盃範本）。
+     區內還是由上到下。只用在「每個人都落在這四區裡」的單純淘汰賽；
+     棋仙選拔（決選有種子直接進場）等不動。籤號本來就由上到下的比賽（碁聖、棋王…）分區順序本來就是 1→4，不變 */
+  const qr = S.rounds.find(r=>r.ids.length===4 && r.ids.every(mid=>target[mid] && feeder[mid+'|0'] && feeder[mid+'|1']));
+  if(qr){
+    const zone = {}, zmin = {};
+    const walk = (mid, z)=>[0,1].forEach(i=>{
+      const f = feeder[mid+'|'+i];
+      if(f) return walk(f, z);
+      const n = M[mid].names[i], b = M[mid].bdg[i];
+      if(n && !(n in zone)) zone[n] = z;
+      if(b!=null && !(b >= zmin[z])) zmin[z] = b;
+    });
+    qr.ids.forEach((mid, z)=>{ zmin[z] = 1e9; walk(mid, z); });
+    const names = Object.keys(pos);
+    if(names.every(n=>n in zone))
+      names.sort((a,b)=>zmin[zone[a]]-zmin[zone[b]] || pos[a]-pos[b]).forEach((n, i)=>{ pos[n] = i; });
+  }
   return pos;
 }
 
