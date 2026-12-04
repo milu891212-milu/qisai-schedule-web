@@ -752,7 +752,7 @@ function renderStage(model){
   // 欄
   html += '<h3>要放進請款單的輪次</h3><div class="row">';
   const selIds = new Set(st.cols||[]);
-  html += model.allCols.map(c=>'<label class="chk'+(selIds.has(c.id)?' on':'')+'"><input type="checkbox" '+(selIds.has(c.id)?'checked':'')+' onchange="toggleCol('+kk+',\''+c.id+'\',this.checked)"> '+esc(c.label)+' <span class="muted">'+(hdD(c).length?hdD(c).map(md).join('、'):'')+(c.dates.length>hdD(c).length?'（改期 '+c.dates.filter(d=>hdD(c).indexOf(d)<0).map(md).join('、')+' 不寫進表頭）':'')+' '+c.nGames+(c.nPlanned>c.nGames?'/'+c.nPlanned:'')+'盤</span></label>').join('');
+  html += model.allCols.map(c=>'<label class="chk'+(selIds.has(c.id)?' on':'')+'"><input type="checkbox" '+(selIds.has(c.id)?'checked':'')+' onchange="toggleCol('+kk+',\''+c.id+'\',this.checked)"> '+esc(c.label)+' <span class="muted">'+(hdD(c).length?hdD(c).map(md).join('、'):'')+' '+c.nGames+(c.nPlanned>c.nGames?'/'+c.nPlanned:'')+'盤</span></label>').join('');
   html += '</div>';
   // 表頭
   html += '<h3>表頭 <button class="linkbtn" onclick="resetHeads('+kk+')">恢復預設</button></h3><div class="heads">';
