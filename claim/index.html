@@ -926,7 +926,9 @@ function writeSheet(wb, model, usedNames){
   ws.pageSetup.printArea = 'A1:'+colLetter(CL)+RS;
   ws.pageSetup.printTitlesRow = H1+':'+H2;   // 跨頁時每頁都印表頭
 }
-async function downloadExcel(){
+/* 「下載請款單 Excel」（使用者 2026-12-04）：跟整份報帳同一套格式，只留 請款單-冠亞軍獎金（有勾決賽才出）、各輪對局費明細、16強+8強+4強 */
+async function downloadExcel(){ return downloadFull({claim:true}); }
+async function downloadExcelOld(){
   const keys = stageKeysOfPreset().filter(k=>stLocal(k).on && MODELS[k] && !MODELS[k].err && MODELS[k].sel.length && !isFinalModel(MODELS[k]));
   if(!keys.length){ toast('先勾選階段和輪次（決賽沒有對局費，不出這張）'); return; }
   const wb = new ExcelJS.Workbook();
@@ -1321,9 +1323,11 @@ function writeForm(wb, used, name, org, act, rqDate, head1, items){
   return ws;
 }
 
-async function downloadFull(){
+async function downloadFull(opt){
+  opt = opt || {};
   const plan = fullPlan();
-  if(!plan.cols.length){ toast('先勾選階段和輪次'); return; }
+  const finalOn = !!(plan.final && stLocal(plan.final.key).on);
+  if(!plan.cols.length && !(opt.claim && finalOn)){ toast('先勾選階段和輪次'); return; }
   const wb = new ExcelJS.Workbook(), used = new Set();
   wb.calcProperties.fullCalcOnLoad = true;   // 開檔時重算（手填稅款後公式會跟著變）
   const h0 = plan.main ? headsOf(plan.main) : {org:ORG_OPTIONS[0], title:''};
@@ -1527,16 +1531,25 @@ async function downloadFull(){
     const b = ws.getCell(rt, C0+1); b.value = SUMF(colLetter(C0+1), head+1, rt-1, pzV+yV+wV); b.numFmt = NUMF; b.font = XS.font(11, true); b.alignment = XS.center;
     boxBorders(ws, head, rt, C0, C0+2, head, rt);
   }
+  // 下載請款單：只留圈起來的那幾頁（請款單-冠亞軍獎金、各輪明細、16強+8強+4強）
+  if(opt.claim){
+    wb.worksheets.slice().forEach(w=>{
+      const r = w.__rank;
+      const keep = (r===2 && finalOn) || (r>=10 && r<50) || r===51;
+      if(!keep) wb.removeWorksheet(w.id);
+    });
+    if(!wb.worksheets.length){ toast('勾選的階段沒有可以出的請款單'); return; }
+  }
   // 照使用者指定的分頁順序重排（沒標的放最後、維持建立順序）
   wb.worksheets.slice().sort((a, b)=>((a.__rank==null ? 999 : a.__rank) - (b.__rank==null ? 999 : b.__rank))).forEach((w, i)=>{ w.orderNo = i+1; });
   const buf = await wb.xlsx.writeBuffer();
   const t = new Date(), mmdd = String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0');
-  const name = (title||'比賽')+'-報帳'+mmdd+'.xlsx';
+  const name = (title||'比賽')+(opt.claim ? '-請款單' : '-報帳')+mmdd+'.xlsx';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
   a.download = name.replace(/[\\\/:*?"<>|]/g,'');
   document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-  $('#dlFullMsg').textContent = '已下載：'+a.download;
+  $(opt.claim ? '#dlMsg' : '#dlFullMsg').textContent = '已下載：'+a.download;
   return wb;
 }
 
