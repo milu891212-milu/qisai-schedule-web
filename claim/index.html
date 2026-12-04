@@ -1275,9 +1275,13 @@ async function downloadFull(){
     const isMain = col.m===main;
     return rows.map((p, k)=>({name:p.name, seat:p.seat, note:planNote(plan, col.m, p.name), sep: isMain && rows.length>=32 && (k+1)%8===0}));
   };
-  const writeDet = c => writeMark(c.label, title+'-'+c.label+'-對局費明細', [c], detList(c), {seqHead: c.m===main ? '出賽序' : '序'});
-  const writeWorkForm = b => writeForm(wb, used, '請款單-'+b, org, title+' '+b, rq(b), '日期',
-    sd.rows.filter(x=>(x.b||'（未分類）')===b && (x.n || x.a!=='')).map(x=>({d:dayText(x.d), n:x.n, c:x.c, a:x.a, note:x.note})));
+  /* 分頁順序（使用者 2026-12-04 給的「報帳1204.xlsx」）：彙總→扣繳憑單→請款單-冠亞軍獎金→冠亞軍獎金→對局費-全年→各輪明細（初賽、64強、32強…）
+     →合併→16+8+4強→工作費→工作費請款單（前幾輪、16+8+4強、決賽，再接自己打的批次）。
+     產生時先照公式需要的順序建分頁，最後用 orderNo 重排 */
+  const rank = (x, k) => { (x.ws||x).__rank = k; return x; };
+  const writeDet = c => rank(writeMark(c.label, title+'-'+c.label+'-對局費明細', [c], detList(c), {seqHead: c.m===main ? '出賽序' : '序'}), 10+detCols.indexOf(c));
+  const writeWorkForm = b => rank(writeForm(wb, used, '請款單-'+b, org, title+' '+b, rq(b), '日期',
+    sd.rows.filter(x=>(x.b||'（未分類）')===b && (x.n || x.a!=='')).map(x=>({d:dayText(x.d), n:x.n, c:x.c, a:x.a, note:x.note}))), 60+formBatches.indexOf(b));
 
   // 3. 最後一批工作費請款單
   const lastForm = pb[pb.length-1];
@@ -1297,14 +1301,14 @@ async function downloadFull(){
     });
     const cols = [{g:'', w:6, t:'seq'}, {g:'姓  名', w:12.5, t:'name'}].concat(detCols.map(c=>({g:c.label, h:'對局費', w:11, t:'num'}))).concat([{g:'合計', w:12, t:'num'}, {g:'備註', w:13, t:'text'}]);
     const tot = {label:1, cols:{}}; detCols.forEach((c, i)=>{ tot.cols[2+i] = 'sum'; }); tot.cols[2+detCols.length] = 'sum';
-    writeTable(wb, used, detCols.map(c=>c.label).join('+')+'(合併)', {titles:[title+'('+detCols.map(c=>c.label).join('+')+')對局費明細'], cols, rows, tot, rowH:19});
+    rank(writeTable(wb, used, detCols.map(c=>c.label).join('+')+'(合併)', {titles:[title+'('+detCols.map(c=>c.label).join('+')+')對局費明細'], cols, rows, tot, rowH:19}), 50);
   }
   // 6. 16強+8強+4強（○╳＋對局費）
   if(amtCols.length){
     const list = people.filter(n=>amtCols.some(c=>planCell(plan, n, c))).map(n=>({name:n, seat:mainSeat(n), note: main && (plan.P[n]||{})[main.key] ? noteOf(main, plan.P[n][main.key]) : ''}));
     const d0 = amtCols.flatMap(c=>c.dates).sort((a,b)=>dnum(a)-dnum(b))[0];
-    writeMark(amtCols.map(c=>c.label).join('+'), title+'-'+amtCols.map(c=>c.label).join('-')+'-對局費明細', amtCols, list,
-      {seqHead:'序', pre: d0 ? YEAR+'-'+String(d0).split(/[.\/]/)[0].padStart(2,'0')+'~' : ''});
+    rank(writeMark(amtCols.map(c=>c.label).join('+'), title+'-'+amtCols.map(c=>c.label).join('-')+'-對局費明細', amtCols, list,
+      {seqHead:'序', pre: d0 ? YEAR+'-'+String(d0).split(/[.\/]/)[0].padStart(2,'0')+'~' : ''}), 51);
   }
   // 7. 工作費（依付款日期分欄）
   const wbList = workBatches.length ? workBatches : [''];
@@ -1316,7 +1320,7 @@ async function downloadFull(){
       return {key:n, vals:[k+1, n].concat(v).concat([rr=>({formula:'SUM('+colLetter(4)+rr+':'+colLetter(4+wbList.length-1)+rr+')', result:v.reduce((a, x)=>a+feeNum(x), 0)})])};
     });
     const tot = {label:1, text:'合計', cols:{}}; wbList.forEach((b, i)=>{ tot.cols[2+i] = 'sum'; }); tot.cols[2+wbList.length] = 'sum';
-    const t = writeTable(wb, used, '工作費', {titles:[org, YEAR+title+'工作費'], cols, rows, tot, minRows:5, landscape:false});
+    const t = rank(writeTable(wb, used, '工作費', {titles:[org, YEAR+title+'工作費'], cols, rows, tot, minRows:5, landscape:false}), 52);
     t.totCol = 2+wbList.length; return t;
   })();
   // 8. 其他工作費請款單（倒過來：16+8+4強、前幾輪…）
@@ -1326,7 +1330,7 @@ async function downloadFull(){
     const cols = [{g:'姓  名', w:13, t:'name'}, {g:'內容摘要', w:14, t:'text'}, {g:'金  額', w:14, t:'num'}, {g:'代扣稅款', w:14, t:'num'}, {g:'淨  額', w:14, t:'num'}];
     const list = prize.length ? prize : [];
     const rows = list.map(x=>({key:x.n, vals:[x.n, x.l, x.a==='' ? '' : feeVal(x.a), '', rr=>({formula:colLetter(4)+rr+'-'+colLetter(5)+rr, result:feeNum(x.a)})]}));
-    return writeTable(wb, used, '冠亞軍獎金', {titles:[org, title, '冠亞軍獎金'], cols, rows, minRows:2, tot:{label:1, text:'合計', cols:{2:'sum', 3:'sum', 4:'sum'}}, rowH:26});
+    return rank(writeTable(wb, used, '冠亞軍獎金', {titles:[org, title, '冠亞軍獎金'], cols, rows, minRows:2, tot:{label:1, text:'合計', cols:{2:'sum', 3:'sum', 4:'sum'}}, rowH:26}), 3);
   })();
   // 10. 對局費-全年（16強+8強+4強、合計 各有 給付金額／代扣稅款／補充保費）
   const yRows = people.filter(n=>detCols.some(c=>feeNum(feeOf(n, c))) || amtCols.some(c=>feeNum(feeOf(n, c))));
@@ -1348,7 +1352,7 @@ async function downloadFull(){
                  hasA ? rr=>({formula:colLetter(2+cA+2)+rr, result:0}) : ''])};
     });
     const tot = {label:1, text:'合計', cols:{}}; for(let i=2; i<cols.length; i++) tot.cols[i] = 'sum';
-    const t = writeTable(wb, used, '對局費-全年', {titles:[org, YEAR+title+'對局費'], cols, rows, tot, rowH:19, landscape:false});
+    const t = rank(writeTable(wb, used, '對局費-全年', {titles:[org, YEAR+title+'對局費'], cols, rows, tot, rowH:19, landscape:false}), 4);
     t.cT = cT; return t;
   })();
   // 11. 其他逐輪明細（前面幾輪）
@@ -1373,7 +1377,7 @@ async function downloadFull(){
       rows.push({key:'獎金|'+x.n, vals:[rows.length+1, x.n, '', '', '', '', '', '', '', x.a==='' ? '' : feeVal(x.a), pr ? {formula: pz.ref(3, pr), result:0} : '']});
     });
     const tot = {label:1, text:'合計', cols:{}}; for(let i=2; i<cols.length; i++) tot.cols[i] = 'sum';
-    const t = writeTable(wb, used, '扣繳憑單', {titles:[org, YEAR+title], cols, rows, tot, fmt:NUMF_DASH, rowH:19, landscape:false});
+    const t = rank(writeTable(wb, used, '扣繳憑單', {titles:[org, YEAR+title], cols, rows, tot, fmt:NUMF_DASH, rowH:19, landscape:false}), 1);
     // 減：非居住者所得（手填）→ 兼職所得
     const ws = t.ws, r1 = t.RT+1, r2 = t.RT+2;
     [[r1, '減：非居住者所得'], [r2, '兼職所得']].forEach(([rr, s])=>{ ws.mergeCells(rr, 2+2, rr, 2+5); const x = ws.getCell(rr, 2+2); x.value = s; x.font = XS.font(11, true); x.alignment = {horizontal:'right', vertical:'middle'}; ws.getRow(rr).height = 22; });
@@ -1387,12 +1391,12 @@ async function downloadFull(){
   // 13. 冠亞軍獎金請款單
   if(prize.length || plan.final){
     const fb = finalName(plan);
-    writeForm(wb, used, '請款單-冠亞軍獎金', org, title+' '+fb, rq(fb), '項目',
-      prize.map(x=>({d:x.l, n:x.n, c:x.c, a:x.a, note:'代扣繳'})));
+    rank(writeForm(wb, used, '請款單-冠亞軍獎金', org, title+' '+fb, rq(fb), '項目',
+      prize.map(x=>({d:x.l, n:x.n, c:x.c, a:x.a, note:'代扣繳'}))), 2);
   }
   // 14. 彙總
   {
-    const ws = addWs(wb, used, '彙總', false), C0 = 2;
+    const ws = rank(addWs(wb, used, '彙總', false), 0), C0 = 2;
     [22, 16, 40].forEach((w, i)=>{ ws.getColumn(C0+i).width = w; });
     ws.mergeCells(2, C0, 2, C0+2); ws.getCell(2, C0).value = org;
     ws.mergeCells(3, C0, 3, C0+2); ws.getCell(3, C0).value = YEAR+title+'費用';
@@ -1418,6 +1422,8 @@ async function downloadFull(){
     const b = ws.getCell(rt, C0+1); b.value = SUMF(colLetter(C0+1), head+1, rt-1, pzV+yV+wV); b.numFmt = NUMF; b.font = XS.font(11, true); b.alignment = XS.center;
     boxBorders(ws, head, rt, C0, C0+2, head, rt);
   }
+  // 照使用者指定的分頁順序重排（沒標的放最後、維持建立順序）
+  wb.worksheets.slice().sort((a, b)=>((a.__rank==null ? 999 : a.__rank) - (b.__rank==null ? 999 : b.__rank))).forEach((w, i)=>{ w.orderNo = i+1; });
   const buf = await wb.xlsx.writeBuffer();
   const t = new Date(), mmdd = String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0');
   const name = (title||'比賽')+'-報帳'+mmdd+'.xlsx';
