@@ -761,6 +761,8 @@ function renderStage(model){
     });
     html += '</table>'+(FEE_YEAR && FEE_YEAR!==YEAR ? '<p style="margin:4px 0 0;color:#c55a11">⚠ 對局費系統沒有 '+YEAR+' 年的規則，上面的金額沿用 '+FEE_YEAR+' 年的；跟當年不同請直接改。</p>' : '')+'<p class="muted" style="margin:4px 0 0">淘汰賽每一輪的金額＝獎金表「這一輪」減「上一輪」的累加金額，勝負同價；勝負金額不同的（例如碁聖16強 勝6,000／負4,000）請在這裡改一次。</p>';
   }
+  // 工作費（裁判、解說…）
+  html += '<div id="staff_'+k+'">'+staffInner(model)+'</div>';
   // 警告
   if(model.warns.length) html += '<div class="warn"><b>請核對（'+model.warns.length+'）</b><ul>'+model.warns.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></div>';
   else if(model.sel.length) html += '<p class="ok">✔ 賽程表與成績系統對得上</p>';
@@ -916,7 +918,8 @@ async function downloadExcel(){
    2026-12-02 使用者給報帳本照片（3~18）當最終格式：分頁照照片順序（最後一批工作費請款單、最後一輪明細、合併、16+8+4強、
    工作費、其他請款單、冠亞軍獎金、對局費-全年、前面幾輪明細、扣繳憑單、冠亞軍獎金請款單），彙總放最後。
    代扣稅款、補充保費只留空格手填，金額用原始數字（使用者 2026-12-02）；抬頭全部用同一個。
-   裁判／解說／賽務加給和冠亞軍獎金在頁面上手填，存雲端 claim/settings.staff["比賽id|年"] = {rows:[{b,d,n,c,a,note}], prize:{冠軍:{n,a},亞軍:{n,a}}} */
+   裁判／解說／賽務加給在各階段卡片手填（2026-12-04 起），冠亞軍獎金在下面卡片手填，存雲端 claim/settings.staff["比賽id|年"] =
+   {rows:[{st 階段key, r 輪次id, d,n,c,a,note}（舊資料只有 b 請款單名）], prize:{冠軍:{n,a,c},亞軍:{..}}, bd:{請款單:{act 活動名稱, rq 請款日期, pay 付款日期}}} */
 const AMOUNT_ROUNDS = /^(16強|8強|4強)$/;       // 這幾輪不列○╳，合在一張只列金額（照範本「16強+8強+4強」）
 function staffKey(){ return (LOCAL.preset||'')+'|'+YEAR; }
 function staffData(){ SETTINGS.staff = SETTINGS.staff || {}; const k = staffKey(); const o = SETTINGS.staff[k] = SETTINGS.staff[k] || {}; o.rows = o.rows || []; o.prize = o.prize || {}; return o; }
@@ -1009,8 +1012,45 @@ function planBatches(plan){
 function finalName(plan){ return plan.final ? String(plan.final.rec.currentBracket.stageName||'決賽').replace(RE_JIE,'').trim() : '決賽'; }
 function allBatches(plan){
   const b = planBatches(plan);
-  staffData().rows.forEach(r=>{ const x = r.b||'（未分類）'; if((r.n || r.a!=='') && b.indexOf(x)<0) b.push(x); });
+  staffData().rows.forEach(r=>{ const x = rowBatch(r, plan); if(x && (r.n || r.a!=='') && b.indexOf(x)<0) b.push(x); });
   return b;
+}
+/* 工作費每一列屬於哪一張請款單（使用者 2026-12-04：改在各階段卡片裡填）：
+   有 st（階段）、r（輪次 id）→ 照輪次推：決賽階段＝決賽那張；16強/8強/4強＝16+8+4強那張；其他＝前幾輪那張。
+   階段或輪次沒勾 → null（不印）。舊資料只有 b → 照 b。 */
+function rowBatch(r, plan){
+  if(!r.st) return r.b||'（未分類）';
+  const m = MODELS[r.st];
+  if(!m || m.err) return null;
+  if(isFinalModel(m)) return finalName(plan);
+  const col = plan.cols.find(x=>x.m.key===r.st && x.c.id===r.r);
+  if(!col) return null;
+  return plan.cols.filter(x=>x.amount===col.amount).map(x=>x.label).join('+');
+}
+/* 照時間排：階段（照請款順序，決賽最後）→ 輪次 → 輸入順序 */
+function staffSorted(plan){
+  const stOrd = plan.feeModels.map(m=>m.key).concat(plan.final ? [plan.final.key] : []);
+  return staffData().rows.map((r, i)=>({r, i, b: rowBatch(r, plan)})).filter(x=>x.b)
+    .map(x=>{ const m = x.r.st && MODELS[x.r.st]; x.k1 = x.r.st ? stOrd.indexOf(x.r.st) : 999; x.k2 = m ? m.allCols.findIndex(c=>c.id===x.r.r) : 0; return x; })
+    .sort((a, b)=>a.k1-b.k1 || a.k2-b.k2 || a.i-b.i);
+}
+/* 舊資料（底下表格填的，只有 b）→ 分到階段＋輪次；空白列直接丟掉 */
+function migrateStaff(plan){
+  const d = staffData(); let changed = false;
+  const det = plan.cols.filter(c=>!c.amount), amt = plan.cols.filter(c=>c.amount);
+  const nm = cs => cs.map(c=>c.label).join('+');
+  d.rows = d.rows.filter(r=>{
+    if(r.st) return true;
+    if(!r.n && (r.a==='' || r.a==null) && !r.c && !r.d && !r.note){ changed = true; return false; }
+    let col = null;
+    const pick = cs => cs.slice().reverse().find(c=>String(r.c||'').indexOf(c.label)>=0) || cs[cs.length-1];   // 內容摘要寫了「64強」就放 64強
+    if(det.length && r.b===nm(det)) col = pick(det);
+    else if(amt.length && r.b===nm(amt)) col = pick(amt);
+    if(col){ r.st = col.m.key; r.r = col.c.id; delete r.b; changed = true; }
+    else if(plan.final && r.b===finalName(plan) && MODELS[plan.final.key]){ r.st = plan.final.key; r.r = (plan.final.allCols[0]||{}).id; delete r.b; changed = true; }
+    return true;
+  });
+  return changed;
 }
 function batchDates(b){ const d = staffData(); d.bd = d.bd || {}; return d.bd[b] || {}; }
 function editBatchDate(b, f, v){
@@ -1028,9 +1068,41 @@ function editPrize(l, f, v){
   if(!Object.keys(e).length) delete s[l];
   saveSettings(); renderFull();
 }
-function editStaff(i, f, v){ const r = staffData().rows[i]; if(!r) return; v = String(v).trim(); r[f] = f==='a' ? (v==='' ? '' : feeVal(v)) : v; saveSettings(); renderFull(); }
-function addStaff(){ const d = staffData(), last = d.rows[d.rows.length-1]; d.rows.push({b: last ? last.b : (planBatches(fullPlan())[0]||''), d:'', n:'', c:'', a:'', note:''}); saveSettings(); renderFull(); }
-function delStaff(i){ const d = staffData(); d.rows.splice(i, 1); saveSettings(); renderFull(); }
+function editStaff(i, f, v){ const r = staffData().rows[i]; if(!r) return; v = String(v).trim(); r[f] = f==='a' ? (v==='' ? '' : feeVal(v)) : v; saveSettings(); refreshStaff(); }
+function addStaff(k){
+  const d = staffData(), m = MODELS[k]; if(!m) return;
+  const mine = d.rows.filter(r=>r.st===k), last = mine[mine.length-1];
+  const def = last ? last.r : ((m.sel[m.sel.length-1] || m.allCols[0] || {}).id);
+  d.rows.push({st:k, r:def, d:'', n:'', c:'', a:'', note:''}); saveSettings(); refreshStaff();
+}
+function delStaff(i){ const d = staffData(); d.rows.splice(i, 1); saveSettings(); refreshStaff(); }
+function refreshStaff(){
+  Object.keys(MODELS).forEach(k=>{ const el = document.getElementById('staff_'+k); if(el) el.innerHTML = staffInner(MODELS[k]); });
+  renderFull();
+}
+/* 各階段卡片裡的「裁判、解說、記譜、賽務加給」 */
+function staffInner(model){
+  const k = model.key, plan = fullPlan(), rows = staffData().rows;
+  let h = '<h3>裁判、解說、記譜、賽務加給（這個階段的工作費）</h3>';
+  h += '<table class="staff"><tr><th>輪次</th><th>日期</th><th>姓名</th><th>內容摘要</th><th>金額</th><th>備註</th><th>印在哪張請款單</th><th></th></tr>';
+  let tot = 0, n = 0;
+  rows.forEach((r, i)=>{
+    if(r.st!==k) return; n++;
+    const inp = (f, w, cls, ph) => '<input'+(cls?' class="'+cls+'"':'')+' value="'+esc(f==='a' && typeof r.a==='number' ? fmt(r.a) : (r[f]||''))+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+' style="width:'+w+'px" onchange="editStaff('+i+',\''+f+'\',this.value)">';
+    const col = model.allCols.find(c=>c.id===r.r);
+    const sel = '<select onchange="editStaff('+i+',\'r\',this.value)">'+model.allCols.map(c=>{ const on = model.sel.some(x=>x.id===c.id);
+      return '<option value="'+esc(c.id)+'"'+(c.id===r.r?' selected':'')+'>'+esc(cleanRoundLabel(c.label))+(on?'':'（沒勾）')+'</option>'; }).join('')+'</select>';
+    const b = rowBatch(r, plan);
+    tot += feeNum(r.a);
+    const ph = col ? hdD(col).map(d=>{ const q = String(d).split(/[.\/]/); return q.length>=2 ? Number(q[0])+'/'+Number(q[1]) : d; }).join('、') : '';
+    h += '<tr><td>'+sel+'</td><td>'+inp('d',70,'',ph)+'</td><td>'+inp('n',80)+'</td><td>'+inp('c',220)+'</td><td>'+inp('a',85,'n')+'</td><td>'+inp('note',90)+'</td>'
+       + '<td class="muted">'+(b ? esc(b) : '<b style="color:#c55a11">這個輪次沒勾，不會印</b>')+'</td>'
+       + '<td><button class="linkbtn" onclick="delStaff('+i+')">刪除</button></td></tr>';
+  });
+  if(n) h += '<tr><td colspan="4" style="text-align:right">合計</td><td style="text-align:right"><b>'+fmt(tot)+'</b></td><td colspan="3"></td></tr>';
+  h += '</table><p class="muted" style="margin:4px 0 0"><button onclick="addStaff(\''+k+'\')">＋ 新增一列</button>　選「輪次」就會自動放進那一輪的請款單（賽務加給選該批任一輪即可）。日期打 4/7 會印成「4月7日」；灰字是賽程日期，只是提示，不會自動印。存雲端、全部電腦共用。</p>';
+  return h;
+}
 
 /* 民國日期：2025-04-29 → 114年04月29日（請款日期）／114年4月30日（工作費表頭） */
 function rocDate(iso, pad){
@@ -1039,7 +1111,7 @@ function rocDate(iso, pad){
   return (Number(m[1])-1911)+'年'+f(m[2])+'月'+f(m[3])+'日';
 }
 /* 請款單上的日期：4/7、04.07 → 4月7日；其他照打的 */
-function dayText(s){ const m = /^\s*(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*$/.exec(String(s||'')); return m ? Number(m[1])+'月'+Number(m[2])+'日' : String(s||''); }
+function dayText(s){ const m = /^\s*(?:\d{3,4}\s*[\/.\-]\s*)?(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*$/.exec(String(s||'')); return m ? Number(m[1])+'月'+Number(m[2])+'日' : String(s||''); }
 
 function renderFull(){
   const box = $('#fullCard'); if(!box) return;
@@ -1059,25 +1131,27 @@ function renderFull(){
        + '<td class="muted">'+(x.nEd||x.aEd||x.cEd ? '手動改過（改回原值＝恢復）' : (x.n ? '姓名、勝負看決賽成績' : '決賽還沒打完或沒勾到')+(x.a!=='' ? '，金額從對局費系統獎金表' : ''))+'</td></tr>';
   });
   h += '</table>';
-  // 賽務／裁判／解說
-  const sd = staffData(), bs = planBatches(plan);
-  h += '<h3>裁判、解說、記譜、賽務加給（工作費，手填）</h3>';
-  h += '<datalist id="batchList">'+bs.map(b=>'<option value="'+esc(b)+'">').join('')+'</datalist>';
-  h += '<table class="staff"><tr><th>哪一張請款單</th><th>日期</th><th>姓名</th><th>內容摘要</th><th>金額</th><th>備註</th><th></th></tr>';
-  let tot = 0;
-  sd.rows.forEach((r, i)=>{
-    const inp = (f, w, cls) => '<input'+(cls?' class="'+cls+'"':'')+' list="'+(f==='b'?'batchList':'')+'" value="'+esc(f==='a' && typeof r.a==='number' ? fmt(r.a) : (r[f]||''))+'" style="width:'+w+'px" onchange="editStaff('+i+',\''+f+'\',this.value)">';
-    tot += feeNum(r.a);
-    h += '<tr><td>'+inp('b',170)+'</td><td>'+inp('d',80)+'</td><td>'+inp('n',80)+'</td><td>'+inp('c',220)+'</td><td>'+inp('a',90,'n')+'</td><td>'+inp('note',110)+'</td>'
-       + '<td><button class="linkbtn" onclick="delStaff('+i+')">刪除</button></td></tr>';
-  });
-  h += '<tr><td colspan="4" style="text-align:right">合計</td><td style="text-align:right"><b>'+fmt(tot)+'</b></td><td colspan="2"></td></tr></table>';
-  h += '<p class="muted" style="margin:4px 0 0"><button onclick="addStaff()">＋ 新增一列</button>　「哪一張請款單」可以點選或自己打（例：'+esc(bs.join('、'))+'），同一張的會印在同一張請款單、工作費同一欄。日期打 4/7 會印成「4月7日」。</p>';
+  // 工作費：在上面各階段填，這裡只列每張請款單的小計；還沒分到階段的舊資料留在這裡
+  if(migrateStaff(plan)){ saveSettings(); Object.keys(MODELS).forEach(k=>{ const el = document.getElementById('staff_'+k); if(el) el.innerHTML = staffInner(MODELS[k]); }); }
+  const sd = staffData(), ss = staffSorted(plan);
+  h += '<h3>工作費（裁判、解說、記譜、賽務加給）</h3><p class="muted" style="margin:0 0 4px">在上面各階段卡片裡填。各張請款單小計：'
+     + (allBatches(plan).map(b=>esc(b)+' '+fmt(ss.filter(x=>x.b===b).reduce((t, x)=>t+feeNum(x.r.a), 0))).join('、') || '（還沒填）')+'</p>';
+  const old = sd.rows.map((r, i)=>({r, i})).filter(x=>!x.r.st);
+  if(old.length){
+    h += '<p style="color:#c55a11">下面是之前在這裡填、還沒分到階段的資料（照「哪一張請款單」印）。建議刪掉後到上面階段卡片重新填。</p><table class="staff"><tr><th>哪一張請款單</th><th>日期</th><th>姓名</th><th>內容摘要</th><th>金額</th><th>備註</th><th></th></tr>';
+    old.forEach(({r, i})=>{
+      const inp = (f, w, cls) => '<input'+(cls?' class="'+cls+'"':'')+' value="'+esc(f==='a' && typeof r.a==='number' ? fmt(r.a) : (r[f]||''))+'" style="width:'+w+'px" onchange="editStaff('+i+',\''+f+'\',this.value)">';
+      h += '<tr><td>'+inp('b',170)+'</td><td>'+inp('d',70)+'</td><td>'+inp('n',80)+'</td><td>'+inp('c',220)+'</td><td>'+inp('a',85,'n')+'</td><td>'+inp('note',90)+'</td><td><button class="linkbtn" onclick="delStaff('+i+')">刪除</button></td></tr>';
+    });
+    h += '</table>';
+  }
   // 每張請款單的日期
-  h += '<h3>請款日期／付款日期</h3><table class="staff"><tr><th>請款單</th><th>請款日期（印在請款單）</th><th>付款日期（印在工作費表頭）</th></tr>';
+  const t0 = plan.main ? headsOf(plan.main).title : '';
+  h += '<h3>請款單的活動名稱、請款日期、付款日期</h3><table class="staff"><tr><th>請款單</th><th>活動名稱（印在請款單，空白＝灰字）</th><th>請款日期（印在請款單）</th><th>付款日期（印在工作費表頭）</th></tr>';
   allBatches(plan).forEach(b=>{
     const d = batchDates(b), q = esc(JSON.stringify(b)).replace(/'/g,'&#39;');
-    h += '<tr><td>'+esc(b)+'</td><td><input type="date" value="'+esc(d.rq||'')+'" onchange="editBatchDate('+q+',\'rq\',this.value)"></td>'
+    h += '<tr><td>'+esc(b)+'</td><td><input value="'+esc(d.act||'')+'" placeholder="'+esc(t0+' '+b)+'" style="width:240px" onchange="editBatchDate('+q+',\'act\',this.value.trim())"></td>'
+       + '<td><input type="date" value="'+esc(d.rq||'')+'" onchange="editBatchDate('+q+',\'rq\',this.value)"></td>'
        + '<td><input type="date" value="'+esc(d.pay||'')+'" onchange="editBatchDate('+q+',\'pay\',this.value)"> <span class="muted">'+(d.pay ? '' : '空白＝同請款日期')+'</span></td></tr>';
   });
   h += '</table><p class="muted" style="margin:4px 0 0">冠亞軍獎金請款單用「'+esc(finalName(plan))+'」那列的請款日期。</p>';
@@ -1237,14 +1311,16 @@ async function downloadFull(){
 
   // 工作費批次
   const batchesAll = allBatches(plan);
-  const hasRows = b => sd.rows.some(x=>(x.b||'（未分類）')===b && (x.n || x.a!==''));
+  const ss = staffSorted(plan).filter(x=>x.r.n || x.r.a!=='');   // 有資料的工作費列（照時間排）
+  const hasRows = b => ss.some(x=>x.b===b);
   const workBatches = batchesAll.filter(hasRows);
   // 請款單固定順序（照報帳本照片）：決賽那張排第一個分頁，其他（16+8+4強、前幾輪）倒著排在「工作費」後面；
   // 賽程表推出來的每一批都印（沒填就是空白請款單），自己打的批次有資料才印、接在最後
   const pb = planBatches(plan);
   const formBatches = pb.concat(workBatches.filter(b=>pb.indexOf(b)<0));
-  const staffNames = []; sd.rows.forEach(r=>{ if(r.n && staffNames.indexOf(r.n)<0) staffNames.push(r.n); });
-  const workOf = (n, b) => sd.rows.filter(r=>r.n===n && (r.b||'（未分類）')===b).reduce((a, r)=>a+feeNum(r.a), 0);
+  const staffNames = []; ss.forEach(x=>{ if(x.r.n && staffNames.indexOf(x.r.n)<0) staffNames.push(x.r.n); });
+  const workOf = (n, b) => ss.filter(x=>x.r.n===n && x.b===b).reduce((a, x)=>a+feeNum(x.r.a), 0);
+  const actOf = b => batchDates(b).act || (title+' '+b);
   const rq = b => rocDate(batchDates(b).rq, true);
   const pay = b => rocDate(batchDates(b).pay || batchDates(b).rq, false) || b;
 
@@ -1280,8 +1356,8 @@ async function downloadFull(){
      產生時先照公式需要的順序建分頁，最後用 orderNo 重排 */
   const rank = (x, k) => { (x.ws||x).__rank = k; return x; };
   const writeDet = c => rank(writeMark(c.label, title+'-'+c.label+'-對局費明細', [c], detList(c), {seqHead: c.m===main ? '出賽序' : '序'}), 10+detCols.indexOf(c));
-  const writeWorkForm = b => rank(writeForm(wb, used, '請款單-'+b, org, title+' '+b, rq(b), '日期',
-    sd.rows.filter(x=>(x.b||'（未分類）')===b && (x.n || x.a!=='')).map(x=>({d:dayText(x.d), n:x.n, c:x.c, a:x.a, note:x.note}))), 60+formBatches.indexOf(b));
+  const writeWorkForm = b => rank(writeForm(wb, used, '請款單-'+b, org, actOf(b), rq(b), '日期',
+    ss.filter(x=>x.b===b).map(({r: x})=>({d:dayText(x.d), n:x.n, c:x.c, a:x.a, note:x.note}))), 60+formBatches.indexOf(b));
 
   // 3. 最後一批工作費請款單
   const lastForm = pb[pb.length-1];
@@ -1391,7 +1467,7 @@ async function downloadFull(){
   // 13. 冠亞軍獎金請款單
   if(prize.length || plan.final){
     const fb = finalName(plan);
-    rank(writeForm(wb, used, '請款單-冠亞軍獎金', org, title+' '+fb, rq(fb), '項目',
+    rank(writeForm(wb, used, '請款單-冠亞軍獎金', org, actOf(fb), rq(fb), '項目',
       prize.map(x=>({d:x.l, n:x.n, c:x.c, a:x.a, note:'代扣繳'}))), 2);
   }
   // 14. 彙總
