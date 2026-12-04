@@ -656,7 +656,18 @@ function fillYearSelect(){
 }
 async function changeYear(){ YEAR = Number($('#yearSel').value); await loadYear(); showNoClaim(); renderAll(); }
 function changePreset(){ LOCAL.preset = $('#presetSel').value; saveLocal(); renderAll(); }
-function stageKeysOfPreset(){ const p = presetList().find(p=>p.id===LOCAL.preset); return p ? p.keys : []; }
+/* 階段照比賽進行順序排：資格賽→初賽→複賽→本賽→（其他）→決賽（使用者 2026-12-04；賽程表裡的存放順序是本賽、決賽、初賽） */
+function stageRank(k){
+  const n = String((BR[k] && BR[k].currentBracket && BR[k].currentBracket.stageName) || '');
+  const T = [[/選拔|資格|預賽/, 0], [/初賽/, 1], [/複賽/, 2], [/本賽|正賽|主賽/, 3], [/決賽|挑戰/, 9]];
+  for(const [re, r] of T) if(re.test(n)) return r;
+  return 5;
+}
+function stageKeysOfPreset(){
+  const p = presetList().find(p=>p.id===LOCAL.preset);
+  if(!p) return [];
+  return p.keys.map((k, i)=>({k, i, r: stageRank(k)})).sort((a, b)=>a.r-b.r || a.i-b.i).map(x=>x.k);
+}
 function toggleStage(key, on){ stLocal(key).on = on; saveLocal(); renderAll(); }
 function toggleCol(key, cid, on){
   const st = stLocal(key); const s = new Set(st.cols||[]);
