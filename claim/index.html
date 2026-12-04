@@ -1211,10 +1211,34 @@ function boxBorders(ws, R1, R2, C0, CL, hdrBottom, totRow){
     ws.getCell(rr, cc).border = b;
   }
 }
+/* 簽名區（2026-12-04 使用者：明細表也要跟請款單一樣有框的蓋章格）：C0~CL 依欄寬平均切四段，
+   上面一列寫職稱、下面一大格蓋章；欄寬用 ws.getColumn().width */
 function signRow(ws, r, C0, CL){
-  ws.getRow(r).height = 26;
-  const span = CL - C0 + 1;
-  ['院長','會計','主管','請款人'].forEach((t, i)=>{ const c = ws.getCell(r, C0 + Math.floor(i*span/4)); c.value = t; c.font = XS.font(12); });
+  const w = []; for(let c=C0; c<=CL; c++) w.push(ws.getColumn(c).width || 9);
+  const total = w.reduce((a, b)=>a+b, 0), cum = []; w.reduce((a, b, i)=>(cum[i] = a+b), 0);
+  // 試所有切法，挑四段寬度最平均的（欄數最多十幾欄，窮舉很快）
+  const n = w.length, q = total/4, seg = (i, j) => cum[j] - (i ? cum[i-1] : 0);
+  let ends = null, bestScore = Infinity;
+  for(let a=0; a<n-3; a++) for(let b=a+1; b<n-2; b++) for(let c=b+1; c<n-1; c++){
+    const sc = [seg(0,a), seg(a+1,b), seg(b+1,c), seg(c+1,n-1)].reduce((t, x)=>t+(x-q)*(x-q), 0);
+    if(sc < bestScore){ bestScore = sc; ends = [a, b, c, n-1]; }
+  }
+  const SR = r, SS = r+1;
+  ['院　長','會　計','主　管','請款人'].forEach((lab, k)=>{
+    const a = C0 + (k ? ends[k-1]+1 : 0), z = C0 + ends[k];
+    if(z>a){ ws.mergeCells(SR, a, SR, z); ws.mergeCells(SS, a, SS, z); }
+    const x = ws.getCell(SR, a); x.value = lab; x.font = XS.font(12, true); x.alignment = XS.center;
+  });
+  ws.getRow(SR).height = 24; ws.getRow(SS).height = 58;
+  for(let rr=SR; rr<=SS; rr++) for(let cc=C0; cc<=CL; cc++){
+    const b = {top:XS.thin, bottom:XS.thin, left:XS.thin, right:XS.thin};
+    if(rr===SR) b.top = XS.med;
+    if(rr===SS) b.bottom = XS.med;
+    if(cc===C0) b.left = XS.med;
+    if(cc===CL) b.right = XS.med;
+    ws.getCell(rr, cc).border = b;
+  }
+  return SS;
 }
 const valOf = v => v && v.formula!==undefined ? (v.result||0) : feeNum(v);
 const SUMF = (L, r1, r2, res) => ({formula:'SUM('+L+r1+':'+L+r2+')', result:res});
@@ -1276,7 +1300,11 @@ function writeTable(wb, used, name, o){
   });
   boxBorders(ws, H1, RT, C0, CL, H2, RT);
   rows.forEach((p, k)=>{ if(p.sep && k<rows.length-1) for(let cc=C0; cc<=CL; cc++){ const x = ws.getCell(R0+k, cc); x.border = Object.assign({}, x.border, {bottom:XS.med}); } });
-  if(o.sign) signRow(ws, RT+2, C0, CL);
+  if(o.sign){
+    signRow(ws, RT+2, C0, CL);
+    // 一頁放得下的表（40 人以內）縮成一頁，免得簽名格被切到下一頁
+    if(rows.length<=40) ws.pageSetup.fitToHeight = 1;
+  }
   ws.pageSetup.printTitlesRow = H1+':'+H2;
   const keys = rows.map(p=>p.key);
   return {ws, R0, RL, RT, C0, L: i=>colLetter(C0+i), ref: (i, rr)=>sref(ws, colLetter(C0+i)+rr), rowOf: key=>{ const k = keys.indexOf(key); return k<0 ? null : R0+k; }, val: (rr, i)=>res[rr+'|'+i]||0};

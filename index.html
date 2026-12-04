@@ -1085,7 +1085,7 @@ const FULL_IMAGE_WIDTHS = {
   'images/qiwang20_prelim.jpg':6418, 'images/qiwang20_qualifier.jpg':1038, 'images/xuanle_main48.jpg':6539,
   'images/xuanle_prelim.jpg':3968, 'images/zhonghuan69.jpg':6532, 'images/xuanle_final.jpg':2646,
   'images/qixian2.jpg':2309, 'images/longxing2.jpg':3402, 'images/qiwang19_challenge.jpg':2646, 'images/daxue2026.jpg':3240,
-  'images/guoshou22_challenge.jpg':2646, 'images/peidui2026.jpg':893,
+  'images/guoshou22_challenge.jpg':2646, 'images/peidui2026.jpg':3316,
   'images/haifeng64.jpg':6516, 'images/haifeng_final.jpg':783, 'images/haifeng_qual.jpg':2634
 };
 function fullImageWidth(url, img){ return FULL_IMAGE_WIDTHS[url] || img.naturalWidth; }
@@ -3789,18 +3789,19 @@ const DAXUE_COL = { name:1, res:function(r){ return 2+2*r; }, opp:function(r){ r
 
 /* ---- 2026 圍棋配對賽台灣代表選拔賽（2026-11-18）：格式跟十傑一樣的瑞士制成績總表，差在「選手姓名」一格兩個人（一組）、
    5 場、輔分只有兩欄（輔分一＝SOS、輔分二＝所負對手主分，2025 Excel 跟這裡 daxueComputeRanking 同一套）、名次取前 8 名、只比到輔分二（同分就並列，2026-11-18 使用者指定，tieAfterFu）。
-   ⚠ 底圖 images/peidui2026.jpg 目前是「2025 那張把成績擦掉」的暫用版（893×1200，22 組），格線是 Python 量的白線；
-   2026 正式底圖來了要換圖並重量 PEIDUI_GRID（列數＝組數、y0/y1、每欄 xl/xr），top＝取前 8 名（使用者 2026-11-18 確認）。
+   底圖 images/peidui2026.jpg：2026-12-04 換成正式空白底圖（3316×5657、31 列；序號欄空白，由程式畫，見 drawSeq）。
+   原本的 2025 擦掉暫用版備份在 備份\舊底圖。top＝取前 8 名（使用者 2026-11-18 確認）。
    在排陣網站輸入隊名時兩個名字中間空一格（例「韓裕民 趙季涵」），這裡會拆成左右兩半各畫一個名字。 ---- */
 const PEIDUI2026_IMAGE_URL = 'images/peidui2026.jpg';
-const PEIDUI_GRID = { W:893, H:1200, y0:322, y1:1126, rows:22, rounds:5, top:8,
-  /* 0序 1姓名（兩人） 2~11 第1~5場（成績、對手輪流） 12主分 13輔分一 14輔分二 15名次 */
-  xl:[10, 54, 259, 303, 346, 389, 433, 476, 519, 563, 606, 649, 693, 742, 790, 839],
-  xr:[50, 256, 300, 343, 386, 429, 473, 516, 559, 603, 646, 690, 738, 787, 835, 884] };
+const PEIDUI_GRID = { W:3316, H:5657, y0:1200, y1:5403, rows:31, rounds:5, top:8,
+  /* 2026-12-04 換成正式空白底圖（桌面「2026國際業餘配對圍棋賽成績表.jpg」3316×5657、31 列），Python 量白線。
+     0序 1姓名（兩人） 2~11 第1~5場（成績、對手輪流） 12主分 13輔分一 14輔分二 15名次 */
+  xl:[38, 200, 963, 1124, 1285, 1446, 1607, 1768, 1929, 2090, 2251, 2412, 2574, 2754, 2934, 3114],
+  xr:[189, 955, 1115, 1275, 1436, 1597, 1758, 1919, 2080, 2241, 2402, 2563, 2744, 2924, 3104, 3283] };
 /* 共用設定：十傑、配對賽都走同一套程式（daxue* 函式），差別都寫在這裡 */
 const SWISS_BOARDS = {
   daxue2026: { url:DAXUE2026_IMAGE_URL, G:DAXUE_GRID, C:DAXUE_COL, fuCount:3, pair:false },
-  peidui2026: { url:PEIDUI2026_IMAGE_URL, G:PEIDUI_GRID, fuCount:2, pair:true, oppPad:true, tieAfterFu:true,
+  peidui2026: { url:PEIDUI2026_IMAGE_URL, G:PEIDUI_GRID, fuCount:2, pair:true, oppPad:true, tieAfterFu:true, drawSeq:true, sansNum:true, circR:0.215,
     C:{ name:1, res:function(r){ return 2+2*r; }, opp:function(r){ return 3+2*r; }, main:12, fu:13, rank:15 } }
 };
 function swissBoard(key){ return SWISS_BOARDS[key || (currentStConfig && currentStConfig.customBracket)] || SWISS_BOARDS.daxue2026; }
@@ -4005,13 +4006,16 @@ function drawDaxue2026(ctx, stageId, W, H, B){
   const showScores = data.showScores;
   const serif = '"Noto Serif TC","Noto Serif CJK TC","Source Han Serif TC","PMingLiU","MingLiU",serif';
   const INK = '#22262f', RED = '#a0393f';
+  /* 配對賽照 2025 成品：數字（序、對手、主分、輔分、名次）是黑體一般粗細，黑白圈小一點（直徑約列高 0.43）；十傑不變 */
+  const sans = '"Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif';
+  const numFont = function(fs){ return B.sansNum ? '400 '+fs+'px '+sans : '600 '+fs+'px '+serif; };
   function box(col, row){ const c = daxueCell(col, row, B); return { x:c.x*sx, y:c.y*sy, w:c.w*sx, h:c.h*sy }; }
   function text(t, col, row, color, scale){
     if(!t) return;
     const b = box(col, row);
     let fs = Math.round(b.h*(scale||0.5));
-    ctx.font = '600 '+fs+'px '+serif;
-    while(fs > 6 && ctx.measureText(t).width > b.w*0.9){ fs--; ctx.font = '600 '+fs+'px '+serif; }
+    ctx.font = numFont(fs);
+    while(fs > 6 && ctx.measureText(t).width > b.w*0.9){ fs--; ctx.font = numFont(fs); }
     ctx.fillStyle = color || INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(t, b.x+b.w/2, b.y+b.h/2+b.h*0.03);
   }
@@ -4034,10 +4038,18 @@ function drawDaxue2026(ctx, stageId, W, H, B){
     } else {
       text(pad2(nm), C.name, row, INK, 0.72); /* 2026-11-04 使用者：名字比照 2025 再大一點（2025 約列高的七成） */
     }
+    /* 2026 配對賽空白底圖的「序」欄沒印號碼：有選手的列才畫「01」（2025 圖是黑體、約列高 0.52） */
+    if(B.drawSeq){
+      const b = box(0, row);
+      ctx.font = '400 '+Math.round(b.h*0.52)+'px '+sans;
+      ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(row+1).padStart(2, '0'), b.x+b.w/2, b.y+b.h/2+b.h*0.02);
+    }
     v.cells.forEach(function(c, r){
       if(c.res){
         const b = box(C.res(r), row);
-        const rad = Math.min(b.w, b.h)*0.27;
+        /* 2025 配對賽成品的 ○ 比 ● 大一點（直徑約 0.47 / 0.42 列高） */
+        const rad = B.circR ? b.h*B.circR*(c.res === '○' ? 1.1 : 1) : Math.min(b.w, b.h)*0.27;
         ctx.beginPath(); ctx.arc(b.x+b.w/2, b.y+b.h/2, rad, 0, Math.PI*2);
         if(c.res === '○'){ ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = rad*0.16; ctx.strokeStyle = INK; ctx.stroke(); }
         else { ctx.fillStyle = INK; ctx.fill(); }
@@ -4046,15 +4058,16 @@ function drawDaxue2026(ctx, stageId, W, H, B){
         const b = box(C.opp(r), row);
         const fs = Math.round(b.h*0.5);
         const ot = (B.oppPad && /^\d$/.test(c.opp)) ? '0'+c.opp : c.opp; /* 配對賽照 2025 寫「02」 */
-        ctx.font = '600 '+fs+'px '+serif;
+        const aScale = B.sansNum ? 0.8 : 0.62;
+        ctx.font = numFont(fs);
         const nw = ctx.measureText(ot).width;
-        ctx.font = '600 '+Math.round(fs*0.62)+'px '+serif;
+        ctx.font = numFont(Math.round(fs*aScale));
         const aw = c.arrow ? ctx.measureText(c.arrow).width : 0;
         const x0 = b.x+(b.w-(nw+aw))/2, cy = b.y+b.h/2+b.h*0.03;
         ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.font = '600 '+fs+'px '+serif;
+        ctx.font = numFont(fs);
         ctx.fillText(ot, x0, cy, b.w*0.9);
-        if(c.arrow){ ctx.font = '600 '+Math.round(fs*0.62)+'px '+serif; ctx.fillText(c.arrow, x0+nw, cy); }
+        if(c.arrow){ ctx.font = numFont(Math.round(fs*aScale)); ctx.fillText(c.arrow, x0+nw, cy); }
       }
     });
     if(!showScores) return;
