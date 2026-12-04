@@ -749,9 +749,11 @@ function renderStage(model){
   html += '<span>屆數＋賽名</span><input type="text" value="'+esc(h.title)+'" onchange="setHead('+kk+',\'title\',this.value)">';
   html += '<span>日期＋階段</span><input type="text" value="'+esc(h.sub)+'" onchange="setHead('+kk+',\'sub\',this.value)">';
   html += '</div><p class="muted" style="margin:4px 0 0">抬頭、屆數＋賽名：同一個比賽各階段共用，改了會記住（全部電腦共用）。日期＋階段：會照勾選的輪次自動產生。</p>';
-  // 費率
-  html += '<h3>每局對局費（從對局費系統帶入；改了會記住，全部電腦共用'+(SETTINGS_REMOTE?'':'——⚠ 目前只存這台電腦')+'）</h3>';
-  if(model.rates.length){
+  // 費率（決賽只有冠亞軍獎金、沒有對局費 → 不顯示；使用者 2026-12-04）
+  const noFee = isFinalModel(model);
+  if(noFee) html += '<p class="muted" style="margin:10px 0 0">決賽只發冠亞軍獎金、沒有對局費，所以這裡不用填對局費；冠亞軍獎金在最下面「整份報帳 Excel」卡片。</p>';
+  else html += '<h3>每局對局費（從對局費系統帶入；改了會記住，全部電腦共用'+(SETTINGS_REMOTE?'':'——⚠ 目前只存這台電腦')+'）</h3>';
+  if(!noFee && model.rates.length){
     html += '<table class="rates"><tr><th>成績系統階段</th><th>勝</th><th>負</th><th>來源</th></tr>';
     model.rates.forEach(x=>{
       const r = rateFor(x.ev, x.st), rk = rateKey(x.ev, x.st), q = "'"+rk.replace(/'/g,"\\'")+"'";
@@ -767,7 +769,7 @@ function renderStage(model){
   if(model.warns.length) html += '<div class="warn"><b>請核對（'+model.warns.length+'）</b><ul>'+model.warns.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></div>';
   else if(model.sel.length) html += '<p class="ok">✔ 賽程表與成績系統對得上</p>';
   // 預覽
-  html += '<h3>預覽（格子可以直接改；改過的變橘色，改回原值＝恢復） <button class="linkbtn" onclick="resetEdits('+kk+')">全部恢復</button></h3>';
+  html += '<h3>預覽（'+(noFee ? '成績會用來判斷冠亞軍；' : '')+'格子可以直接改；改過的變橘色，改回原值＝恢復） <button class="linkbtn" onclick="resetEdits('+kk+')">全部恢復</button></h3>';
   html += renderPreview(model);
   html += '</div>';
   return html;
@@ -775,6 +777,22 @@ function renderStage(model){
 function renderPreview(model){
   const k = model.key, kk = "'"+k+"'", sel = model.sel;
   if(!sel.length) return '<p class="muted">沒有勾選輪次。</p>';
+  if(isFinalModel(model)){
+    // 決賽：只列成績（○╳），沒有對局費、合計
+    let h = '<div class="scroll"><table class="pv"><tr><th>序</th><th>姓名</th>';
+    sel.forEach(c=>{ h += '<th>'+esc((hdD(c).map(md).join('、')+' '+c.label).trim())+'</th>'; });
+    h += '</tr>';
+    model.rows.forEach(p=>{
+      const qn = "'"+p.name.replace(/'/g,"\\'")+"'";
+      h += '<tr><td>'+(p.seat!=null?p.seat:'')+'</td><td class="nm">'+esc(p.name)+'</td>';
+      sel.forEach(c=>{
+        const x = cellOf(model, p, c);
+        h += '<td'+(x.bad?' class="bad" title="'+esc(x.bad)+'"':'')+'><input class="mk'+(x.markEdited?' edited':'')+'" value="'+esc(x.mark)+'" onchange="editCell('+kk+','+qn+',\''+c.id+'\',\'mark\',this.value)"></td>';
+      });
+      h += '</tr>';
+    });
+    return h + '</table></div>';
+  }
   let h = '<div class="scroll"><table class="pv"><tr><th rowspan="2">序</th><th rowspan="2">姓名</th>';
   sel.forEach(c=>{ h += '<th colspan="2">'+esc((hdD(c).map(md).join('、')+' '+c.label).trim())+'</th>'; });
   h += '<th rowspan="2">合計</th><th rowspan="2">備註</th></tr><tr>';
@@ -898,8 +916,8 @@ function writeSheet(wb, model, usedNames){
   ws.pageSetup.printTitlesRow = H1+':'+H2;   // 跨頁時每頁都印表頭
 }
 async function downloadExcel(){
-  const keys = stageKeysOfPreset().filter(k=>stLocal(k).on && MODELS[k] && !MODELS[k].err && MODELS[k].sel.length);
-  if(!keys.length){ toast('先勾選階段和輪次'); return; }
+  const keys = stageKeysOfPreset().filter(k=>stLocal(k).on && MODELS[k] && !MODELS[k].err && MODELS[k].sel.length && !isFinalModel(MODELS[k]));
+  if(!keys.length){ toast('先勾選階段和輪次（決賽沒有對局費，不出這張）'); return; }
   const wb = new ExcelJS.Workbook();
   const used = new Set();
   keys.forEach(k=>writeSheet(wb, MODELS[k], used));
