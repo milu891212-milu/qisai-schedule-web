@@ -88,13 +88,6 @@
       <p class="muted" style="margin:8px 0 0">每個勾選的階段會變成 Excel 裡的一個分頁。欄位照賽程表的晉級順序排，同一時段的不同半區、勝部／敗部會併在同一欄。</p>
     </div>
     <div id="stages"></div>
-    <div class="card">
-      <h2>不請款名單（<span id="noClaimYear"></span> 年，全部比賽共用）</h2>
-      <div class="row">
-        <textarea id="noClaim" rows="2" style="width:420px" placeholder="例如：丁少傑（一行一個，或用空白、頓號分開）" onchange="saveNoClaim()"></textarea>
-        <span class="muted">名單裡的人對局費欄會寫「不請款」、不算進合計。每一年各一份，換上面的年份就換名單。</span>
-      </div>
-    </div>
     <div class="row">
       <button class="primary" onclick="downloadExcel()">⬇ 下載請款單 Excel</button>
       <span id="dlMsg" class="muted"></span>
@@ -237,7 +230,8 @@ async function loadSettings(){
    舊資料是一個陣列（2026-11 建的）→ 當作 2026 年的 */
 function normNoClaim(v){ if(Array.isArray(v)) return v.length ? {'2026': v} : {}; return (v && typeof v==='object') ? v : {}; }
 function noClaimList(){ return (SETTINGS.noClaim||{})[String(YEAR)] || []; }
-function showNoClaim(){ $('#noClaim').value = noClaimList().join('\n'); const t = $('#noClaimYear'); if(t) t.textContent = YEAR; }
+/* 2026-12-04 使用者：不請款功能拔掉，改成自己在預覽表改格子（雲端舊名單留著不刪，只是不再套用） */
+function showNoClaim(){}
 let setTimer = null;
 function saveSettings(){
   clearTimeout(setTimer);
@@ -466,7 +460,6 @@ function buildRows(key, rec, ev, pool, allCols, used, M, S, resStages, posOf){
   if(!st.cols) st.cols = allCols.filter(c=>c.nGames>0).map(c=>c.id);
   const selIds = new Set(st.cols);
   const sel = allCols.filter(c=>selIds.has(c.id));
-  const noClaim = new Set(noClaimList());
   const P = {};
   let firstSeen = 0;
   const player = n => P[n] = P[n] || {name:n, seat:null, seen:firstSeen++, cells:{}};
@@ -504,7 +497,6 @@ function buildRows(key, rec, ev, pool, allCols, used, M, S, resStages, posOf){
           if(selIds.has(c.id) && i===0) warns.push('成績系統找不到：'+m.names.join(' vs ')+'（'+c.label+'；賽程表上 '+m.names[m.bwin]+' 勝）');
         }
         if(cell){
-          if(noClaim.has(n) && cell.fee!=='' && cell.mark!=='空') cell.fee = '不請款';
           p.cells[c.id] = cell;
         }
         // 種子：這格沒有人從前面晉級上來 → 前面的欄都是「空」
@@ -536,7 +528,6 @@ function buildRows(key, rec, ev, pool, allCols, used, M, S, resStages, posOf){
         }
       }
     }
-    if(noClaim.has(p.name)) note = '不請款';
     p.autoNote = note;
   });
   const rows = Object.values(P).filter(p=>sel.some(c=>p.cells[c.id]))
@@ -1029,7 +1020,9 @@ function prizeAuto(plan){
 }
 function prizeOf(plan){
   const a = prizeAuto(plan), s = staffData().prize;
-  return ['冠軍','亞軍'].map(l=>{ const e = s[l] || {}; return {l, n: e.n!=null ? e.n : a[l].n, a: e.a!=null ? e.a : a[l].a, c: e.c!=null ? e.c : a[l].c, nEd: e.n!=null, aEd: e.a!=null, cEd: e.c!=null}; });
+  // 姓名、內容摘要存成空字串＝沒改（自動帶決賽成績；使用者 2026-12-04 發現 2025 存了空白姓名蓋掉自動帶入）
+  const has = (e, f) => e[f]!=null && (f==='a' || String(e[f])!=='');
+  return ['冠軍','亞軍'].map(l=>{ const e = s[l] || {}; return {l, n: has(e,'n') ? e.n : a[l].n, a: has(e,'a') ? e.a : a[l].a, c: has(e,'c') ? e.c : a[l].c, nEd: has(e,'n'), aEd: has(e,'a'), cEd: has(e,'c')}; });
 }
 /* 請款批次：賽程表推出來的（前幾輪合併／16+8+4強／決賽）＋工作費手填時自己打的 */
 function planBatches(plan){
@@ -1095,7 +1088,7 @@ function editPrize(l, f, v){
   v = String(v).trim();
   const a = prizeAuto(fullPlan())[l];
   const val = f==='a' ? (v==='' ? '' : feeVal(v)) : v;
-  if(String(val)===String(a[f])) delete e[f]; else e[f] = val;
+  if(String(val)===String(a[f]) || (f!=='a' && val==='')) delete e[f]; else e[f] = val;   // 姓名／摘要清空＝恢復自動
   if(!Object.keys(e).length) delete s[l];
   saveSettings(); renderFull();
 }
@@ -1159,7 +1152,7 @@ function renderFull(){
     h += '<tr><td>'+x.l+'</td><td><input value="'+esc(x.n)+'" style="width:90px'+(x.nEd?';background:var(--edit)':'')+'" onchange="editPrize('+q+',\'n\',this.value)"></td>'
        + '<td><input value="'+esc(x.c)+'" style="width:100px'+(x.cEd?';background:var(--edit)':'')+'" onchange="editPrize('+q+',\'c\',this.value)"></td>'
        + '<td><input class="n" value="'+esc(typeof x.a==='number'?fmt(x.a):x.a)+'"'+(x.aEd?' style="background:var(--edit)"':'')+' onchange="editPrize('+q+',\'a\',this.value)"></td>'
-       + '<td class="muted">'+(x.nEd||x.aEd||x.cEd ? '手動改過（改回原值＝恢復）' : (x.n ? '姓名、勝負看決賽成績' : '決賽還沒打完或沒勾到')+(x.a!=='' ? '，金額從對局費系統獎金表' : ''))+'</td></tr>';
+       + '<td class="muted">'+(x.nEd||x.aEd||x.cEd ? '手動改過（改回原值或清空姓名＝恢復）' : (x.n ? '姓名、勝負看決賽成績' : '決賽還沒打完或沒勾到')+(x.a!=='' ? '，金額從對局費系統獎金表' : ''))+'</td></tr>';
   });
   h += '</table>';
   // 工作費：在上面各階段填，這裡只列每張請款單的小計；還沒分到階段的舊資料留在這裡
@@ -1291,35 +1284,75 @@ function writeTable(wb, used, name, o){
 
 /* 請款單（工作費一批一張、冠亞軍獎金一張） */
 function writeForm(wb, used, name, org, act, rqDate, head1, items){
-  const ws = addWs(wb, used, name, false), C0 = 2, CL = 6;
-  [11, 11, 36, 13, 12].forEach((w, i)=>{ ws.getColumn(C0+i).width = w; });
-  let r = 2;
-  ws.mergeCells(r, C0, r, CL); let c = ws.getCell(r, C0); c.value = org; c.font = XS.font(14, true); c.alignment = {horizontal:'center'}; ws.getRow(r).height = 22; r++;
-  ws.mergeCells(r, C0, r, CL); c = ws.getCell(r, C0); c.value = '請　款　單'; c.font = XS.font(16, true); c.alignment = {horizontal:'center'}; ws.getRow(r).height = 26; r++;
+  /* 2026-12-04 使用者要求重新排版：格子放大、線條分粗細、下面院長／會計／主管／請款人留蓋章簽名的空間。
+     欄：B 日期/項目、C 姓名、D+E 內容摘要（合併）、F 金額、G 備註；
+     簽名區切四格：院長 B:C、會計 D、主管 E:F、請款人 G（上面一列寫職稱、下面一大格蓋章） */
+  const ws = addWs(wb, used, name, false), C0 = 2, CL = 7;
+  [11.5, 12.5, 22, 8.5, 13, 16].forEach((w, i)=>{ ws.getColumn(C0+i).width = w; });
+  ws.pageSetup.margins = {left:0.4, right:0.4, top:0.5, bottom:0.5, header:0.3, footer:0.3};
+  const mid = {vertical:'middle'};
+  let r = 1;
+  ws.getRow(r).height = 8; r++;
+  ws.mergeCells(r, C0, r, CL); let c = ws.getCell(r, C0); c.value = org; c.font = XS.font(15, true); c.alignment = {horizontal:'center', vertical:'middle'}; ws.getRow(r).height = 26; r++;
+  ws.mergeCells(r, C0, r, CL); c = ws.getCell(r, C0); c.value = '請　款　單'; c.font = XS.font(18, true); c.alignment = {horizontal:'center', vertical:'middle'}; ws.getRow(r).height = 32; r++;
+  ws.getRow(r).height = 6; r++;
   const RA = r;
-  c = ws.getCell(r, C0); c.value = '活動名稱：'; c.font = XS.font(12); c.alignment = {vertical:'middle'};
-  ws.mergeCells(r, C0+1, r, C0+2); c = ws.getCell(r, C0+1); c.value = act; c.font = XS.font(14, true); c.alignment = {vertical:'middle'};
-  ws.mergeCells(r, C0+3, r, CL); c = ws.getCell(r, C0+3); c.value = '請款日期：'+(rqDate||''); c.font = XS.font(11); c.alignment = {vertical:'middle'};
-  ws.getRow(r).height = 28; r++;
+  c = ws.getCell(r, C0); c.value = '活動名稱：'; c.font = XS.font(12); c.alignment = {horizontal:'center', vertical:'middle', shrinkToFit:true};
+  ws.mergeCells(r, C0+1, r, C0+3); c = ws.getCell(r, C0+1); c.value = act; c.font = XS.font(14, true); c.alignment = {horizontal:'left', vertical:'middle', indent:1, shrinkToFit:true};
+  ws.mergeCells(r, C0+4, r, CL); c = ws.getCell(r, C0+4); c.value = '請款日期：'+(rqDate||''); c.font = XS.font(11); c.alignment = {horizontal:'left', vertical:'middle', indent:1, shrinkToFit:true};
+  ws.getRow(r).height = 32; r++;
   const H = r;
-  [head1,'姓名','內容摘要','金額','備註'].forEach((t, i)=>{ const x = ws.getCell(r, C0+i); x.value = t; x.font = XS.font(12); x.alignment = XS.center; });
-  ws.getRow(r).height = 24; r++;
+  const put = (col, v) => { const x = ws.getCell(r, col); x.value = v; return x; };
+  [[C0, head1], [C0+1, '姓　名'], [C0+2, '內　容　摘　要'], [C0+4, '金　額'], [C0+5, '備　註']].forEach(([col, t])=>{ const x = put(col, t); x.font = XS.font(12, true); x.alignment = XS.center; });
+  ws.mergeCells(r, C0+2, r, C0+3);
+  ws.getRow(r).height = 28; r++;
   const R0 = r, list = items.slice();
   while(list.length < 10) list.push({});
   list.forEach(it=>{
-    [it.d||'', it.n||'', it.c||'', it.a===''||it.a==null ? '' : feeVal(it.a), it.note||''].forEach((v, i)=>{
-      const x = ws.getCell(r, C0+i); x.value = v;
-      x.font = XS.font(12, i===1); x.alignment = i===2 ? {horizontal:'left', vertical:'middle', wrapText:true} : XS.center;
-      if(i===3) x.numFmt = NUMF;
-    });
-    ws.getRow(r).height = 26; r++;
+    let x = put(C0, it.d||''); x.font = XS.font(12); x.alignment = XS.center;
+    x = put(C0+1, it.n||''); x.font = XS.font(12, true); x.alignment = XS.center;
+    ws.mergeCells(r, C0+2, r, C0+3);
+    x = put(C0+2, it.c||''); x.font = XS.font(12); x.alignment = {horizontal:'left', vertical:'middle', wrapText:true, indent:1};
+    x = put(C0+4, it.a===''||it.a==null ? '' : feeVal(it.a)); x.font = XS.font(12); x.alignment = {horizontal:'right', vertical:'middle', indent:1}; x.numFmt = NUMF;
+    x = put(C0+5, it.note||''); x.font = XS.font(11); x.alignment = XS.center;
+    ws.getRow(r).height = 30; r++;
   });
-  const t = ws.getCell(r, C0+2); t.value = '合計：'; t.font = XS.font(12); t.alignment = {horizontal:'right', vertical:'middle'};
-  const L = colLetter(C0+3);
-  c = ws.getCell(r, C0+3); c.value = SUMF(L, R0, r-1, items.reduce((a, it)=>a+feeNum(it.a), 0)); c.numFmt = NUMF; c.font = XS.font(12, true); c.alignment = XS.center;
-  ws.getRow(r).height = 28;
-  boxBorders(ws, RA, r, C0, CL, H, r);
-  r += 2; signRow(ws, r, C0, CL);
+  ws.mergeCells(r, C0+2, r, C0+3);
+  const t = ws.getCell(r, C0+2); t.value = '合　計：'; t.font = XS.font(12, true); t.alignment = {horizontal:'right', vertical:'middle', indent:1};
+  const L = colLetter(C0+4);
+  c = ws.getCell(r, C0+4); c.value = SUMF(L, R0, r-1, items.reduce((a, it)=>a+feeNum(it.a), 0)); c.numFmt = NUMF; c.font = XS.font(12, true); c.alignment = {horizontal:'right', vertical:'middle', indent:1};
+  ws.getRow(r).height = 32;
+  const RT = r;
+  // 框線：外框中粗、表頭下緣中粗、合計上緣雙線、其他細線
+  for(let rr=RA; rr<=RT; rr++) for(let cc=C0; cc<=CL; cc++){
+    const b = {top:XS.thin, bottom:XS.thin, left:XS.thin, right:XS.thin};
+    if(rr===RA) b.top = XS.med;
+    if(rr===H) b.bottom = XS.med;
+    if(rr===H+1) b.top = XS.med;
+    if(rr===RT){ b.top = XS.dbl; b.bottom = XS.med; }
+    if(rr===RT-1) b.bottom = XS.dbl;
+    if(cc===C0) b.left = XS.med;
+    if(cc===CL) b.right = XS.med;
+    ws.getCell(rr, cc).border = b;
+  }
+  // 簽名區：職稱一列＋蓋章一大格
+  r = RT + 2; ws.getRow(RT+1).height = 14;
+  const SR = r, SS = r+1;
+  const spots = [['院　長', C0, C0+1], ['會　計', C0+2, C0+2], ['主　管', C0+3, C0+4], ['請款人', C0+5, C0+5]];
+  spots.forEach(([lab, a, z])=>{
+    if(z>a){ ws.mergeCells(SR, a, SR, z); ws.mergeCells(SS, a, SS, z); }
+    const x = ws.getCell(SR, a); x.value = lab; x.font = XS.font(12, true); x.alignment = XS.center;
+  });
+  ws.getRow(SR).height = 24; ws.getRow(SS).height = 62;
+  for(let rr=SR; rr<=SS; rr++) for(let cc=C0; cc<=CL; cc++){
+    const b = {top:XS.thin, bottom:XS.thin, left:XS.thin, right:XS.thin};
+    if(rr===SR) b.top = XS.med;
+    if(rr===SS) b.bottom = XS.med;
+    if(cc===C0) b.left = XS.med;
+    if(cc===CL) b.right = XS.med;
+    ws.getCell(rr, cc).border = b;
+  }
+  ws.pageSetup.printArea = 'A1:'+colLetter(CL)+SS;
   return ws;
 }
 
