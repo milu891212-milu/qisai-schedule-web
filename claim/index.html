@@ -1213,9 +1213,9 @@ function boxBorders(ws, R1, R2, C0, CL, hdrBottom, totRow){
 }
 /* 簽名區（2026-12-04 使用者：明細表也要跟請款單一樣有框的蓋章格）：C0~CL 依欄寬平均切四段，
    上面一列寫職稱、下面一大格蓋章；欄寬用 ws.getColumn().width */
-/* 列印縮放（使用者 2026-12-04：列印預覽太小、兩邊留白太多）：Excel 的「調整成一頁寬」只會縮小不會放大，
+/* 放大到填滿紙張（使用者 2026-12-04：列印預覽太小、兩邊留白太多）：Excel 的「調整成一頁寬」只會縮小不會放大，
    所以自己估表格寬高（欄寬→點數：Calibri 11 預設字寬 7px，一欄 ≈ 寬×7+5 px，1px=0.75pt），
-   算出剛好填滿紙寬的比例：80% 以上放得進一頁的就印成一頁；很長要好幾頁的（例如 64強）照紙寬放大、最多 130%。 */
+   算出剛好填滿紙寬的比例：80% 以上放得進一頁的就印成一頁；較長的（例如 64強）控制在兩頁內。 */
 function printFit(ws){
   const ps = ws.pageSetup;
   const m = ps.margins || {left:0.25, right:0.25, top:0.5, bottom:0.5};
@@ -1226,16 +1226,32 @@ function printFit(ws){
   let H = 0; for(let r=1; r<=lastR; r++) H += ws.getRow(r).height || 15;
   const fit = land => {
     const pw = (land ? 842 : 595) - (m.left+m.right)*72, ph = (land ? 595 : 842) - (m.top+m.bottom)*72;
-    const sW = pw*0.95/W, sH = ph*0.95/H;
-    // 縮到 80% 還放得進一頁的就印一頁（簽名格不會跑到下一頁）；很長的照紙寬、最多 130%
-    return {one: sH >= 0.8, sc: Math.max(0.3, Math.min(2, sH >= 0.8 ? Math.min(sW, sH) : Math.min(sW, 1.3)))};
+    const sW = pw*0.95/W, sH = ph*0.95/H, sH2 = ph*2*0.9/H;   // 兩頁：第二頁會重印表頭，多留一點
+    // 縮到 80% 還放得進一頁的就印一頁（簽名格不會跑到下一頁）；
+    // 較長的名單（使用者 2026-12-04）：控制在兩頁內，放得下就放大填滿紙寬，放不下由 Excel 縮到兩頁
+    const one = sH >= 0.8;
+    return {one, pages: one ? 1 : 2, sc: Math.max(0.3, Math.min(2, one ? Math.min(sW, sH) : Math.min(sW, sH2)))};
   };
   let land = ps.orientation==='landscape', f = fit(land);
   // 原本方向得縮小才放得進一頁、換方向反而比較大 → 換方向（例如 16強+8強+4強 橫的 86% → 直的 92%，兩邊不會空一大塊）
   if(f.one && f.sc < 1){ const g = fit(!land); if(g.one && g.sc > f.sc){ land = !land; f = g; } }
   ps.orientation = land ? 'landscape' : 'portrait';
-  ps.fitToPage = false; delete ps.fitToWidth; delete ps.fitToHeight;
-  ps.scale = Math.floor(f.sc*100);
+  /* 使用者 2026-12-04：不要用列印縮放，直接把欄寬、列高、字放大（Excel 打開就是大的、列印 100%） */
+  if(f.sc > 1.02){
+    const k = f.sc;
+    for(let c=1; c<=lastC; c++){ const col = ws.getColumn(c), px = ((col.width || 9)*7 + 5)*k; col.width = Math.round((px-5)/7*10)/10; }
+    for(let r=1; r<=lastR; r++){
+      const row = ws.getRow(r); row.height = Math.round((row.height || 15)*k*10)/10;
+      row.eachCell({includeEmpty:true}, cell=>{
+        if(cell.isMerged && cell.master!==cell) return;
+        const ft = cell.font || {};
+        cell.font = Object.assign({}, ft, {size: Math.round((ft.size || 11)*k*2)/2});
+      });
+    }
+  }
+  // 保險：真的超出一點點時 Excel 會自己縮回一頁寬（一頁的表也不會跑到第二頁）
+  ps.fitToPage = true; ps.fitToWidth = 1; ps.fitToHeight = f.pages;
+  delete ps.scale;
   ps.printArea = 'A1:'+colLetter(lastC)+lastR;
 }
 function signRow(ws, r, C0, CL){
