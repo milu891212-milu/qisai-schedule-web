@@ -4027,14 +4027,18 @@ function drawDaxue2026(ctx, stageId, W, H, B){
     const pr = B.pair ? swissSplitPair(nm) : [];
     if(pr.length === 2){
       /* 配對賽：格子切左右兩半，各畫一個名字（跟 2025 一樣兩欄對齊），兩人用同一個字級 */
-      const b = box(C.name, row), half = b.w/2;
+      /* 2026-12-04 使用者：兩個名字中間只留一點點空白（約 0.4 個字寬）。左邊的名字靠右、右邊的靠左，
+         兩個字的名字中間補全形空白，所以每列都是 3 字＋空白＋3 字，上下對齊 */
+      const b = box(C.name, row), cx = b.x+b.w/2;
       const t2 = pr.map(pad2);
       let fs = Math.round(b.h*0.72);
+      const gapOf = function(f){ return f*0.4; };
       ctx.font = '600 '+fs+'px '+serif;
-      while(fs > 6 && Math.max(ctx.measureText(t2[0]).width, ctx.measureText(t2[1]).width) > half*0.92){ fs--; ctx.font = '600 '+fs+'px '+serif; }
-      ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(t2[0], b.x+half*0.5, b.y+b.h/2+b.h*0.03);
-      ctx.fillText(t2[1], b.x+half*1.5, b.y+b.h/2+b.h*0.03);
+      while(fs > 6 && 2*Math.max(ctx.measureText(t2[0]).width, ctx.measureText(t2[1]).width)+gapOf(fs) > b.w*0.92){ fs--; ctx.font = '600 '+fs+'px '+serif; }
+      const gap = gapOf(fs), cy = b.y+b.h/2+b.h*0.03;
+      ctx.fillStyle = INK; ctx.textBaseline = 'middle';
+      ctx.textAlign = 'right'; ctx.fillText(t2[0], cx-gap/2, cy);
+      ctx.textAlign = 'left'; ctx.fillText(t2[1], cx+gap/2, cy);
     } else {
       text(pad2(nm), C.name, row, INK, 0.72); /* 2026-11-04 使用者：名字比照 2025 再大一點（2025 約列高的七成） */
     }
