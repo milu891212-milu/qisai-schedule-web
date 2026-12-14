@@ -783,7 +783,9 @@ function fmtDate(g){
 let HIGO = null, lastDetailList = null;
 function higoKey(g){ return [g.y,g.d,g.b,g.w].map(norm).join('|'); }
 function kifuLinks(g){
-  const ids = HIGO && HIGO.map[higoKey(g)];
+  if(!HIGO) return '';
+  // 同一天同黑白有好幾盤（番棋）時，higo.json 會另有「…|階段」的鍵 → 先用它，每盤只出現自己那份棋譜
+  const ids = HIGO.map[higoKey(g)+'|'+norm(g.st)] || HIGO.map[higoKey(g)];
   if(!ids || !ids.length) return '';
   return ids.map((id,i)=>'<a class="kifu" href="'+esc(HIGO.url+id)+'" target="_blank" rel="noopener" title="在 HiGO 圍棋看這局棋譜">棋譜'+(ids.length>1?(i+1):'')+'</a>').join(' ');
 }

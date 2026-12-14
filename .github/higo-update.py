@@ -20,7 +20,8 @@
 用法：python higo-update.py        （本機：更新棋譜連結.bat 會幫忙跑）
 自動：GitHub 每天跑一次（.github/workflows/higo-update.yml），有變化才更新 results/higo.json 並發布
       2026-11-26 起本檔放在 qisai-schedule-web/.github/，原本 工具/更新HiGO棋譜連結.py 不再使用
-higo.json 格式：{"generated":..., "map":{"年份|日期|黑|白":[棋譜編號,...]}, ...}
+higo.json 格式：{"generated":..., "map":{"年份|日期|黑|白":[棋譜編號,...], "年份|日期|黑|白|階段":[編號]}, ...}
+  （「…|階段」只有同一天同黑白有好幾盤時才會有，網頁先找它）
   同一天同一對下兩盤時，同一個鍵會有兩個編號（依配對到的順序）。
 """
 import json, os, re, sys, time, datetime, urllib.request
@@ -201,9 +202,16 @@ def main():
         game_kifu[gi] = k['id']; used.add(k['id']); tier3 += 1
 
     mp = defaultdict(list)
+    base_cnt = defaultdict(int)
+    for g in games:
+        base_cnt['|'.join([g['y'], g['d'], g['b'], g['w']])] += 1
     for gi in sorted(game_kifu):
         g = games[gi]
-        mp['|'.join([g['y'], g['d'], g['b'], g['w']])].append(game_kifu[gi])
+        base = '|'.join([g['y'], g['d'], g['b'], g['w']])
+        mp[base].append(game_kifu[gi])
+        # 同一天同黑白下了好幾盤（例：番棋第1、3局）→ 另外加「…|階段」的鍵，網頁優先用它，每盤只顯示自己那份（2026-12-14 加）
+        if base_cnt[base] > 1 and g['st']:
+            mp[base + '|' + g['st']].append(game_kifu[gi])
 
     per_year = defaultdict(lambda: [0, 0])
     for gi, g in enumerate(games):
