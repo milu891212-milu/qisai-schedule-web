@@ -3815,7 +3815,8 @@ function buildKr26Rounds(){
     tw.forEach(function(name, i){
       const row = first + i;
       ms.push({ id:'kr_r'+r+'_'+row, krRound:r, krRow:row,
-        slots:[{seed:null, isBye:false, krName:KR26_KOREA[row]}, {seed:null, isBye:false, krName:name}], advanceTo:null });
+        slots:[{seed:null, isBye:false, krName:KR26_KOREA[row]}, {seed:null, isBye:false, krName:name}], advanceTo:null,
+        redrawOnToggle:true }); /* 沒有晉級去向，toggleWinner 要靠這個旗標才會當場重畫圈圈（2026-12-15 使用者回報點了要重新整理才出現） */
     });
     rounds.push(ms);
   }
