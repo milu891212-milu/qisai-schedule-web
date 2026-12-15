@@ -3839,7 +3839,6 @@ function drawKr26(ctx, stageId, W, H){
     if(win){ ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = rad*0.14; ctx.strokeStyle = INK; ctx.stroke(); }
     else { ctx.fillStyle = INK; ctx.fill(); }
   }
-  const allSum = [0, 0]; let allAny = false;
   buildKr26Rounds().forEach(function(ms, r){
     const t = kr26Table(r);
     let wins = [0, 0], any = false;
@@ -3858,20 +3857,18 @@ function drawKr26(ctx, stageId, W, H){
       const manual = kr26Val(kr26TotId(stageId, r, i));
       const txt = manual || (any ? String(wins[i]) : '');
       if(!txt) return;
-      const n = parseFloat(txt);
-      if(!isNaN(n)){ allSum[i] += n; allAny = true; }
       let fs = Math.round(h*0.55);
       while(fs > 6 && ctx.measureText(txt).width > (xr[1]-xr[0])*sx*0.9){ fs--; ctx.font = '500 '+fs+'px '+sans; }
       ctx.fillText(txt, (xr[0]+xr[1])/2*sx, (y0+y1)/2*sy+h*0.03);
       ctx.font = '500 '+Math.round(h*0.55)+'px '+sans;
     });
   });
-  /* 右上總比分：手填的優先，沒填就是六輪總分加起來（有任何一輪有總分才畫） */
+  /* 右上總比分：只畫手填的（2026-12-15 使用者：不要自動算，讓我自己填） */
   const A = KR26.all;
   ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   [0, 1].forEach(function(i){
     const manual = kr26Val(kr26AllId(stageId, i));
-    const txt = manual || (allAny ? String(allSum[i]) : '');
+    const txt = manual;
     if(!txt) return;
     let fs = Math.round(A.fs*sy);
     ctx.font = '700 '+fs+'px '+sans;
@@ -3934,7 +3931,7 @@ function renderKr26Overlay(st){
     });
   });
   /* 總分格、右上總比分：點一下手填（留空＝回到自動算） */
-  function editArea(id, x, y, w, h, label){
+  function editArea(id, x, y, w, h, label, blankHint){
     const hid = document.createElement('input');
     hid.type = 'hidden'; hid.id = id; hid.className = 'mini-input';
     wrap.appendChild(hid);
@@ -3943,7 +3940,7 @@ function renderKr26Overlay(st){
     a.title = label+'：點一下手動填寫';
     a.style.cssText = 'position:absolute;cursor:pointer;z-index:3;left:'+(x/KR26.W*100)+'%;top:'+(y/KR26.H*100)+'%;width:'+(w/KR26.W*100)+'%;height:'+(h/KR26.H*100)+'%;';
     a.addEventListener('click', function(){
-      const ans = prompt(label+'\n（留空＝自動算）', hid.value);
+      const ans = prompt(label+'\n'+(blankHint || '（留空＝自動算）'), hid.value);
       if(ans===null) return;
       hid.value = ans.trim();
       doRedraw();
@@ -3960,7 +3957,7 @@ function renderKr26Overlay(st){
   }
   [0, 1].forEach(function(i){
     const A = KR26.all;
-    editArea(kr26AllId(stageId, i), A.cx[i]-A.w/2, A.cy-A.h/2, A.w, A.h, '總比分 '+(i===0 ? '韓國國家隊（冒號左邊）' : '臺灣精銳（冒號右邊）'));
+    editArea(kr26AllId(stageId, i), A.cx[i]-A.w/2, A.cy-A.h/2, A.w, A.h, '總比分 '+(i===0 ? '韓國國家隊（冒號左邊）' : '臺灣精銳（冒號右邊）'), '（留空＝不顯示）');
   });
   if(img.complete && img.naturalWidth) doRedraw();
   setTimeout(doRedraw, 0);
@@ -7822,7 +7819,7 @@ function showExistingStage(key, stageDef){
   box.innerHTML =
     '<p class="hint" style="margin-top:0;">「'+escapeHtml(stageDef.name)+'」已經有資料，下面顯示的就是目前的賽程表，可以直接繼續記錄勝負。'+
       (MANUAL_EDIT_BRACKETS.indexOf(stageDef.customBracket)!==-1 ? '<br>特殊情況（例如雙方都沒到要寫「棄」）：在格子上按<b>滑鼠右鍵</b>可以直接修改那一格的文字。' : '')+
-      (stageDef.customBracket==='korea2026' ? '<br>記錄勝負：點那一局的<b>左半（韓國那格）＝韓國勝</b>、<b>右半（臺灣那格）＝臺灣勝</b>，勝的畫白圈、輸的畫黑圈，每輪總分自動算；點錯再點一次取消。<b>總分格</b>和<b>右上冒號兩邊的總比分</b>可以點一下手動填寫（留空就回到自動算）。' : '')+
+      (stageDef.customBracket==='korea2026' ? '<br>記錄勝負：點那一局的<b>左半（韓國那格）＝韓國勝</b>、<b>右半（臺灣那格）＝臺灣勝</b>，勝的畫白圈、輸的畫黑圈，每輪總分自動算；點錯再點一次取消。<b>總分格</b>和<b>右上冒號兩邊的總比分</b>可以點一下手動填寫（總分格留空＝自動算；總比分只顯示手填的）。' : '')+
       (stageDef.customBracket==='haifengFinal' ? '<br>記錄勝負：點該局那一列的<b>左半邊＝01（左邊那位）勝</b>、<b>右半邊＝02（右邊那位）勝</b>，接著輸入成績（例：白中盤勝）；再點一次取消；成績打錯在那一列按<b>右鍵</b>改。' : '')+
       (stageDef.customBracket==='longxing2' ? '<br>決賽三番勝負：4強打完後，兩位決賽選手會自動帶入中央三條灰欄。點該局灰欄的<b>左半邊＝左邊那位勝</b>、<b>右半邊＝右邊那位勝</b>，接著輸入成績（例：白中盤勝）；再點一次取消；成績打錯在欄上按<b>滑鼠右鍵</b>修改。先拿 2 勝的自動填進最上面的冠軍格。' : '')+
       (stageDef.customBracket==='peidui2026' ? '<br>每打完一場：在瑞士制排陣網站按「複製給賽程表」，回來按賽程表上方的「📋 貼上排陣資料」，整張表（姓名、○●、對手、↑↓）就會更新。隊名在排陣網站打成「韓裕民 趙季涵」（兩個名字中間空一格）。主分、輔分、名次平常不顯示，最後一輪記成績時按「顯示主分・輔分・名次」（輔分和前 '+PEIDUI_GRID.top+' 名要第五場全部有成績才會出現）。名次欄按<b>滑鼠右鍵</b>可以改字。' : '')+
