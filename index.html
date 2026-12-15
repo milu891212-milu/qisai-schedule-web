@@ -609,6 +609,17 @@ const PRESET_TOURNAMENTS = [
     ]
   },
   {
+    /* 2026-12-15：臺灣精銳 VS. 韓國國家隊交流賽（12/17~19，6 輪）。名字印在底圖上，不用貼名單，選了就直接產生；
+       點左半＝韓國勝、右半＝臺灣勝，成績欄畫 ○（勝）●（負），總分自動算。見 KR26。目前不送官網（PUB_EXCLUDE_PRESETS）。 */
+    id: 'korea2026',
+    label: '2026 臺韓交流賽',
+    title: '2026臺灣精銳VS.韓國國家隊交流賽',
+    org: '財團法人培生海峰文教基金會／海峰棋院／中華職業圍棋協會',
+    stages: [
+      { name:'戰績表', type:'single', customBracket:'korea2026' }
+    ]
+  },
+  {
     /* 2026-12-01：海峰盃。先用第17屆（已完賽）的兩張圖做模擬，底圖是擦掉名字的暫用版；
        2027 正式底圖來了只要換 images/haifeng64.jpg、images/haifeng_final.jpg（版型一樣就不用重量），label 改成新的屆數。
        目前在 PUB_EXCLUDE_PRESETS 裡（模擬資料不送官網），正式比賽開始前要拿掉。 */
@@ -1086,7 +1097,8 @@ const FULL_IMAGE_WIDTHS = {
   'images/xuanle_prelim.jpg':3968, 'images/zhonghuan69.jpg':6532, 'images/xuanle_final.jpg':2646,
   'images/qixian2.jpg':2309, 'images/longxing2.jpg':3402, 'images/qiwang19_challenge.jpg':2646, 'images/daxue2026.jpg':3240,
   'images/guoshou22_challenge.jpg':2646, 'images/peidui2026.jpg':3316,
-  'images/haifeng64.jpg':6516, 'images/haifeng_final.jpg':783, 'images/haifeng_qual.jpg':2634
+  'images/haifeng64.jpg':6516, 'images/haifeng_final.jpg':783, 'images/haifeng_qual.jpg':2634,
+  'images/korea2026.jpg':3269
 };
 function fullImageWidth(url, img){ return FULL_IMAGE_WIDTHS[url] || img.naturalWidth; }
 
@@ -3766,6 +3778,157 @@ function downloadHfqComposite(){
     }, 'image/jpeg', 0.92);
   };
   img.src = viewImageUrl(HFQ_IMAGE_URL);
+}
+
+/* ============ 2026 臺灣精銳 VS. 韓國國家隊交流賽（2026-12-15）============
+   底圖 images/korea2026.jpg（3269×5643，桌面「2026臺韓交流戰績表-01.jpg」原圖，名字本來就印好、成績欄空白）。
+   6 輪（12/17~19 每天上下午各一輪），每輪一張表：左邊韓國國家隊＋成績、右邊臺灣精銳＋成績，最下面一列「總分」。
+   第 2、4、6 輪第一列空著（崔哲瀚休息），只有 10 局。
+   點那一局的左半（韓國那格）＝韓國勝、右半（臺灣那格）＝臺灣勝，再點一次取消（走通用 toggleWinner）；
+   兩邊成績欄畫圈：勝 ○ 白圈、負 ● 黑圈；總分欄＝該輪勝局數（那輪有成績才畫）。
+   格線是 Python 量的黑線（像素）：三排表格上下位移 1542；每排左右兩張表。 */
+const KR26_IMAGE_URL = 'images/korea2026.jpg';
+const KR26 = { W:3269, H:5643, blockOff:[0, 1542, 3084],
+  rowsY:[1049, 1144, 1239, 1335, 1430, 1525, 1620, 1716, 1811, 1906, 2002, 2093], /* 11 局的列邊界 */
+  totY:[2100, 2212], /* 總分列 */
+  /* 欄：韓國名字、韓國成績、臺灣名字、臺灣成績 */
+  L:{ kr:[107, 623], krRes:[626, 855], tw:[867, 1382], twRes:[1385, 1615] },
+  R:{ kr:[1654, 2169], krRes:[2171, 2402], tw:[2414, 2928], twRes:[2930, 3161] } };
+const KR26_KOREA = ['崔哲瀚','朴鍵昊','金昇珍','安正己','宋圭相','韓相朝','朴炫洙','鄭有珍','金珉舒','金丞求','奇旼燦'];
+/* 每輪臺灣精銳（照底圖由上往下；第 2、4、6 輪第一列是空的，所以只有 10 位，對應韓國第 2~11 位） */
+const KR26_TAIWAN = [
+  ['蕭正浩','陳祈睿','王元均','吳君成','鄭予皓','陳映嘉','林君諺','楊子萱','盧鈺樺','簡靖庭','林士勛'],
+  ['林君諺','簡靖庭','蕭正浩','楊子萱','林士勛','陳祈睿','盧鈺樺','陳天宸','陳映嘉','吳彥諶'],
+  ['陳詩淵','王元均','陳祈睿','賴均輔','林立祥','盧奕銓','林書陽','陳品樺','林彥丞','吳彥諶','鄭予皓'],
+  ['賴均輔','林君諺','王元均','林彥丞','林立祥','陳詩淵','盧奕銓','白昕卉','陳祈睿','林書陽'],
+  ['吳彥諶','鄭予皓','陳映嘉','楊昕潔','牛詩特','黃柏人','吳君成','李嘉馨','簡靖庭','盧奕銓','李維'],
+  ['盧奕銓','李維','簡靖庭','陳天宸','牛詩特','黃柏人','白昕卉','李嘉馨','陳品樺','楊昕潔']
+];
+const KR26_LABELS = ['第1輪（12/17上午）','第2輪（12/17下午）','第3輪（12/18上午）','第4輪（12/18下午）','第5輪（12/19上午）','第6輪（12/19下午）'];
+/* 第 r 輪（0~5）在底圖哪一張表：第幾排、左右 */
+function kr26Table(r){ return { off:KR26.blockOff[Math.floor(r/2)], cols:(r%2 ? KR26.R : KR26.L) }; }
+function buildKr26Rounds(){
+  const rounds = [];
+  for(let r = 0; r < 6; r++){
+    const tw = KR26_TAIWAN[r], first = 11 - tw.length; /* 只有 10 局的輪次從第 2 列開始 */
+    const ms = [];
+    tw.forEach(function(name, i){
+      const row = first + i;
+      ms.push({ id:'kr_r'+r+'_'+row, krRound:r, krRow:row,
+        slots:[{seed:null, isBye:false, krName:KR26_KOREA[row]}, {seed:null, isBye:false, krName:name}], advanceTo:null });
+    });
+    rounds.push(ms);
+  }
+  return rounds;
+}
+function drawKr26(ctx, stageId, W, H){
+  const sx = W/KR26.W, sy = H/KR26.H;
+  const INK = '#1a1a1a';
+  const sans = '"Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif';
+  function circle(xr, y0, y1, win){
+    const cx = (xr[0]+xr[1])/2*sx, cy = (y0+y1)/2*sy, h = (y1-y0)*sy;
+    const rad = h*0.3;
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI*2);
+    if(win){ ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = rad*0.14; ctx.strokeStyle = INK; ctx.stroke(); }
+    else { ctx.fillStyle = INK; ctx.fill(); }
+  }
+  buildKr26Rounds().forEach(function(ms, r){
+    const t = kr26Table(r);
+    let wins = [0, 0], any = false;
+    ms.forEach(function(m){
+      const w = slotIsWinner(stageId, m.id, 0) ? 0 : (slotIsWinner(stageId, m.id, 1) ? 1 : -1);
+      if(w < 0) return;
+      any = true; wins[w]++;
+      const y0 = KR26.rowsY[m.krRow]+t.off, y1 = KR26.rowsY[m.krRow+1]+t.off;
+      circle(t.cols.krRes, y0, y1, w === 0);
+      circle(t.cols.twRes, y0, y1, w === 1);
+    });
+    if(!any) return;
+    const y0 = KR26.totY[0]+t.off, y1 = KR26.totY[1]+t.off, h = (y1-y0)*sy;
+    ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '500 '+Math.round(h*0.55)+'px '+sans;
+    [t.cols.krRes, t.cols.twRes].forEach(function(xr, i){
+      ctx.fillText(String(wins[i]), (xr[0]+xr[1])/2*sx, (y0+y1)/2*sy+h*0.03);
+    });
+  });
+}
+function renderKr26Overlay(st){
+  const stageId = st.id;
+  const rounds = buildKr26Rounds();
+  const wrap = document.createElement('div');
+  wrap.className = 'zh-overlay-wrap';
+  const img = document.createElement('img');
+  img.src = viewImageUrl(KR26_IMAGE_URL);
+  img.className = 'zh-overlay-img';
+  img.draggable = false;
+  wrap.appendChild(img);
+  attachOverlayLoadingHint(wrap, img);
+  const canvasEl = document.createElement('canvas');
+  canvasEl.className = 'zh-overlay-canvas';
+  wrap.appendChild(canvasEl);
+  function doRedraw(){
+    if(!img.naturalWidth) return;
+    if(canvasEl.width!==img.naturalWidth || canvasEl.height!==img.naturalHeight){
+      canvasEl.width = img.naturalWidth; canvasEl.height = img.naturalHeight;
+    }
+    const ctx = canvasEl.getContext('2d');
+    ctx.clearRect(0,0,canvasEl.width,canvasEl.height);
+    drawKr26(ctx, stageId, canvasEl.width, canvasEl.height);
+  }
+  zhRedrawFns[stageId] = doRedraw;
+  img.addEventListener('load', doRedraw);
+  rounds.forEach(function(ms, r){
+    const t = kr26Table(r);
+    ms.forEach(function(m){
+      matchRegistry[stageId][m.id] = m;
+      const y0 = KR26.rowsY[m.krRow]+t.off, y1 = KR26.rowsY[m.krRow+1]+t.off;
+      [[t.cols.kr[0], t.cols.krRes[1]], [t.cols.tw[0], t.cols.twRes[1]]].forEach(function(xr, slotIdx){
+        const container = document.createElement('div');
+        container.id = slotWrapId(stageId, m.id, slotIdx);
+        container.className = 'zh-slot kr26-slot';
+        container.style.left = (xr[0]/KR26.W*100)+'%'; container.style.top = (y0/KR26.H*100)+'%';
+        container.style.width = ((xr[1]-xr[0])/KR26.W*100)+'%'; container.style.height = ((y1-y0)/KR26.H*100)+'%';
+        container.title = (slotIdx===0 ? '韓國 '+m.slots[0].krName : '臺灣 '+m.slots[1].krName)+' 勝（再點一次取消）';
+        const el = document.createElement('input');
+        el.type = 'text'; el.readOnly = true;
+        el.id = inputId(stageId, m.id, slotIdx);
+        el.className = 'zh-slot-input';
+        el.value = m.slots[slotIdx].krName; /* 名字印在底圖上，這裡只是給列印／對陣文字用，畫面上不畫 */
+        el.style.color = 'transparent';
+        container.addEventListener('click', function(){ toggleWinner(stageId, m.id, slotIdx); });
+        container.appendChild(el);
+        wrap.appendChild(container);
+        const badge = document.createElement('span');
+        badge.id = seedBadgeId(stageId, m.id, slotIdx);
+        badge.className = 'seed-badge';
+        badge.style.display = 'none';
+        wrap.appendChild(badge);
+      });
+    });
+  });
+  if(img.complete && img.naturalWidth) doRedraw();
+  setTimeout(doRedraw, 0);
+  return {wrap, data:{rounds:rounds, hasChampion:false, irregularPrefix:0, customLabels:KR26_LABELS.slice()}};
+}
+function downloadKr26Composite(){
+  const img = new Image();
+  img.onload = function(){
+    const W = fullImageWidth(KR26_IMAGE_URL, img), H = img.naturalHeight * W / img.naturalWidth;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, W, H);
+    drawKr26(ctx, currentBracket.stageId, W, H);
+    canvas.toBlob(function(blob){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (currentBracket.title||'賽程圖')+'_'+(currentBracket.stageName||'')+'.jpg';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 'image/jpeg', 0.92);
+  };
+  img.src = viewImageUrl(KR26_IMAGE_URL);
 }
 
 /* ============ 2026 全國大學生圍棋十傑賽（2026-11-04）============
@@ -6761,6 +6924,9 @@ function renderSingleElimStage(st){
   if(st.customBracket==='haifengQual'){
     return renderHfqOverlay(st);
   }
+  if(st.customBracket==='korea2026'){
+    return renderKr26Overlay(st);
+  }
   if(st.customBracket==='daxue2026' || st.customBracket==='peidui2026'){
     return renderDaxue2026Overlay(st);
   }
@@ -6815,7 +6981,7 @@ function renderStage(st, title){
   section.className='stage-block';
   const isOverlay = (st.customBracket==='qiwang19circle') || (st.customBracket==='qiwang20prelim') || (st.customBracket==='qiwang20fusai') || (st.customBracket==='guoshou22') || (st.customBracket==='qiwang20qualifier') || (st.customBracket==='zhonghuan69')
     || (st.customBracket==='kuaiqi7prelimImg' && st.count===39 && KUAIQI7_PRELIM_IMAGE_URL && KUAIQI7_PRELIM_IMAGE_URL.indexOf('PLACEHOLDER')!==0)
-    || st.customBracket==='xuanlePrelim' || st.customBracket==='xuanleMain48' || st.customBracket==='xuanleFinal' || st.customBracket==='qixian2' || st.customBracket==='longxing2' || st.customBracket==='qiwang19challenge' || st.customBracket==='daxue2026' || st.customBracket==='guoshou22challenge' || st.customBracket==='peidui2026' || st.customBracket==='haifeng64' || st.customBracket==='haifengFinal' || st.customBracket==='haifengQual';
+    || st.customBracket==='xuanlePrelim' || st.customBracket==='xuanleMain48' || st.customBracket==='xuanleFinal' || st.customBracket==='qixian2' || st.customBracket==='longxing2' || st.customBracket==='qiwang19challenge' || st.customBracket==='daxue2026' || st.customBracket==='guoshou22challenge' || st.customBracket==='peidui2026' || st.customBracket==='haifeng64' || st.customBracket==='haifengFinal' || st.customBracket==='haifengQual' || st.customBracket==='korea2026';
   if(!isOverlay){
     const header=document.createElement('div');
     header.className='stage-header';
@@ -7424,7 +7590,7 @@ function renderStageEntry(){
     return;
   }
   /* 玄樂盃決賽：兩人姓名印在底圖上，一樣跳過填選手 */
-  if(stageDef.customBracket==='xuanleFinal' || stageDef.customBracket==='guoshou22challenge'){
+  if(stageDef.customBracket==='xuanleFinal' || stageDef.customBracket==='guoshou22challenge' || stageDef.customBracket==='korea2026'){
     generateXuanleFinalStage(stageDef.customBracket);
     return;
   }
@@ -7600,6 +7766,7 @@ function showExistingStage(key, stageDef){
   box.innerHTML =
     '<p class="hint" style="margin-top:0;">「'+escapeHtml(stageDef.name)+'」已經有資料，下面顯示的就是目前的賽程表，可以直接繼續記錄勝負。'+
       (MANUAL_EDIT_BRACKETS.indexOf(stageDef.customBracket)!==-1 ? '<br>特殊情況（例如雙方都沒到要寫「棄」）：在格子上按<b>滑鼠右鍵</b>可以直接修改那一格的文字。' : '')+
+      (stageDef.customBracket==='korea2026' ? '<br>記錄勝負：點那一局的<b>左半（韓國那格）＝韓國勝</b>、<b>右半（臺灣那格）＝臺灣勝</b>，勝的畫白圈、輸的畫黑圈，每輪總分自動算；點錯再點一次取消。' : '')+
       (stageDef.customBracket==='haifengFinal' ? '<br>記錄勝負：點該局那一列的<b>左半邊＝01（左邊那位）勝</b>、<b>右半邊＝02（右邊那位）勝</b>，接著輸入成績（例：白中盤勝）；再點一次取消；成績打錯在那一列按<b>右鍵</b>改。' : '')+
       (stageDef.customBracket==='longxing2' ? '<br>決賽三番勝負：4強打完後，兩位決賽選手會自動帶入中央三條灰欄。點該局灰欄的<b>左半邊＝左邊那位勝</b>、<b>右半邊＝右邊那位勝</b>，接著輸入成績（例：白中盤勝）；再點一次取消；成績打錯在欄上按<b>滑鼠右鍵</b>修改。先拿 2 勝的自動填進最上面的冠軍格。' : '')+
       (stageDef.customBracket==='peidui2026' ? '<br>每打完一場：在瑞士制排陣網站按「複製給賽程表」，回來按賽程表上方的「📋 貼上排陣資料」，整張表（姓名、○●、對手、↑↓）就會更新。隊名在排陣網站打成「韓裕民 趙季涵」（兩個名字中間空一格）。主分、輔分、名次平常不顯示，最後一輪記成績時按「顯示主分・輔分・名次」（輔分和前 '+PEIDUI_GRID.top+' 名要第五場全部有成績才會出現）。名次欄按<b>滑鼠右鍵</b>可以改字。' : '')+
@@ -8027,7 +8194,7 @@ function pubRememberStruct(key, struct){
     .catch(function(e){ console.warn('官網賽程結構另存失敗', e); });
 }
 const PUB_DOC_URL = 'https://firestore.googleapis.com/v1/projects/test-5cfc9/databases/(default)/documents/public_pairings/current';
-const PUB_EXCLUDE_PRESETS = ['test', 'haifeng']; /* 測試用比賽永遠不送官網；haifeng 目前是 2025 模擬資料（2026-12-01），2027 正式開打前要拿掉 */
+const PUB_EXCLUDE_PRESETS = ['test', 'haifeng', 'korea2026']; /* 測試用比賽永遠不送官網；haifeng 目前是 2025 模擬資料（2026-12-01），2027 正式開打前要拿掉 */
 
 /* 目前畫面上這個階段的「輪次→對局編號」結構；跟列印成績表／對陣文字／📷匯入用同一份 stageRoundInfos */
 function buildPubStruct(){
@@ -9424,6 +9591,10 @@ function downloadBracketSVG(){
   }
   if(currentStConfig && currentStConfig.customBracket==='haifengQual'){
     downloadHfqComposite();
+    return;
+  }
+  if(currentStConfig && currentStConfig.customBracket==='korea2026'){
+    downloadKr26Composite();
     return;
   }
   if(currentStConfig && currentStConfig.customBracket==='qiwang19challenge'){
