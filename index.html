@@ -239,6 +239,9 @@ table.ss-table.ss-table-wide.ss-table-challenge col.c-notary{width:13.5%;}
 /* 玄樂盃決賽：結果直接畫「某某 勝」在灰色欄上，半邊的紅底/變淡反而干擾 */
 .zh-slot.xf-slot.winner{background:transparent;box-shadow:none;}
 .zh-slot.xf-slot.loser{opacity:1;}
+.zh-slot.bw3-rr.winner{background:transparent;box-shadow:none;}
+.zh-slot.bw3-rr.loser{opacity:1;}
+.bw3-edit:hover{background:rgba(156,43,35,0.12);}
 .zh-slot-input{
   position:static;width:100%;height:100%;border:none;background:transparent;padding:0;margin:0;
   font-family:"Noto Sans CJK TC","Noto Sans TC",sans-serif;font-weight:700;color:transparent;caret-color:transparent;
@@ -617,6 +620,17 @@ const PRESET_TOURNAMENTS = [
     org: '財團法人培生海峰文教基金會／海峰棋院／中華職業圍棋協會',
     stages: [
       { name:'戰績表', type:'single', customBracket:'korea2026' }
+    ]
+  },
+  {
+    /* 2026-12-16：第3屆霸王賽。A、B 兩組各 8 人循環賽（12/21~24）＋右上外卡戰/四強/決賽（12/29~30），畫在同一張底圖。
+       名字印在底圖上，選了就直接產生；名次填 1~3 自動帶進淘汰賽。見 BW3。 */
+    id: 'bawang3',
+    label: '第3屆 霸王賽',
+    title: '霸王賽',
+    org: '中華職業圍棋協會／海峰棋院',
+    stages: [
+      { name:'本賽', type:'single', customBracket:'bawang3' }
     ]
   },
   {
@@ -1098,7 +1112,7 @@ const FULL_IMAGE_WIDTHS = {
   'images/qixian2.jpg':2309, 'images/longxing2.jpg':3402, 'images/qiwang19_challenge.jpg':2646, 'images/daxue2026.jpg':3240,
   'images/guoshou22_challenge.jpg':2646, 'images/peidui2026.jpg':3316,
   'images/haifeng64.jpg':6516, 'images/haifeng_final.jpg':783, 'images/haifeng_qual.jpg':2634,
-  'images/korea2026.jpg':3269
+  'images/korea2026.jpg':3269, 'images/bawang3.jpg':2382 /* 霸王賽底圖只有 1191 寬，下載放大 2 倍讓圈圈和字清楚 */
 };
 function fullImageWidth(url, img){ return FULL_IMAGE_WIDTHS[url] || img.naturalWidth; }
 
@@ -3982,6 +3996,301 @@ function downloadKr26Composite(){
     }, 'image/jpeg', 0.92);
   };
   img.src = viewImageUrl(KR26_IMAGE_URL);
+}
+
+/* ============ 第3屆 霸王賽（2026-12-16）============
+   底圖 images/bawang3.jpg（1191×842，桌面「第3届霸王賽-01.jpg」原圖直接用，名字和每輪對手序號都印在圖上；
+   副本 參考圖\底圖\霸王賽_第3屆.jpg）。賽制：
+   - 循環賽：A、B 兩組各 8 人單循環 7 輪（12/21~24），對手表 BW3_SCHEDULE 照底圖讀的（兩組一樣）。
+     每一局是一個真的 match（slots＝兩位選手，兩人各自那一格就是兩個 slot），點某人那一格＝他勝（○），
+     對手那格自動畫 ●；再點一次取消。主分＝7 輪勝場數（自動，點一下可手填）；名次點一下手填。
+   - 加賽：對手不固定 → 點一下切換 ○ / ● / 空白，按右鍵填對手序號（只畫圖，不算進主分）。
+   - 淘汰賽（右上）：名次填 1、2、3 的人自動帶進 A1/A2/A3、B1/B2/B3；外卡戰 B2-A3、A2-B3 → 四強（對 A1、B1）→ 決賽 → 霸王格。
+   座標是 Python 量的黑線（像素，原圖 1191 寬）。換高解析底圖時版型一樣只要改 FULL_IMAGE_WIDTHS，不用重量。 */
+const BW3_IMAGE_URL = 'images/bawang3.jpg';
+const BW3 = { W:1191, H:842,
+  cols:{ A:[123,181,238,296,354,411,469,527,583], B:[686,744,802,859,917,975,1032,1090,1146] },
+  /* 第一~七輪、加賽（index 7）、主分（8）、名次（9）的列邊界 */
+  rowsY:[462, 497.5, 532.5, 567.5, 603, 638.5, 673.5, 708.5, 744, 780, 814.5],
+  /* 淘汰賽格子 [x0,y0,x1,y1]（白色內框） */
+  ko:{ B2:[766,71,823,92], A3:[766,99,823,119], A1:[875,139,932,159], B1:[874,184,930,204],
+       A2:[765,227,821,248], B3:[765,255,821,275], w1:[875,86,932,106], w2:[874,240,930,261],
+       f0:[979,112,1036,133], f1:[978,213,1034,233], champ:[1089,163,1146,183] } };
+const BW3_SCHEDULE = [
+  [8,7,6,5,4,3,2,1],
+  [7,6,5,8,3,2,1,4],
+  [6,5,4,3,2,1,8,7],
+  [5,4,8,2,1,7,6,3],
+  [4,3,2,1,7,8,5,6],
+  [3,8,1,7,6,5,4,2],
+  [2,1,7,6,8,4,3,5]
+];
+const BW3_NAMES = {
+  A:['楊昕潔','林彥丞','陳映嘉','陳首廉','吳彥諶','盧鈺樺','陳品樺','陳威廷'],
+  B:['吳君成','施景堯','白昕卉','張哲豪','黃柏人','李嘉馨','陳天宸','沈逸恩']
+};
+const BW3_LABELS = ['第一輪（12/21上午）','第二輪（12/21下午）','第三輪（12/22上午）','第四輪（12/22下午）',
+  '第五輪（12/23上午）','第六輪（12/23下午）','第七輪（12/24上午）','外卡戰','四強','決賽'];
+/* 淘汰賽：每格是哪一場的哪個 slot；種子格（A1~B3）的名字從循環賽名次帶進來 */
+const BW3_KO_SLOTS = { bw_w1:['B2','A3'], bw_w2:['A2','B3'], bw_s1:['w1','A1'], bw_s2:['B1','w2'], bw_f:['f0','f1'], bw_champ:['champ'] };
+const BW3_SEATS = { A1:['bw_s1',1], A2:['bw_w2',0], A3:['bw_w1',1], B1:['bw_s2',0], B2:['bw_w1',0], B3:['bw_w2',1] };
+function bw3Id(kind, stageId, g, c){ return 'bw3'+kind+'_'+stageId+'_'+g+c; } /* kind：zf 主分、mc 名次、js 加賽勝負、jo 加賽對手 */
+function bw3Val(id){ const el = document.getElementById(id); return el ? String(el.value||'').trim() : ''; }
+function buildBw3Rounds(){
+  const rounds = [];
+  BW3_SCHEDULE.forEach(function(row, r){
+    const ms = [];
+    ['A','B'].forEach(function(g){
+      for(let c = 1; c <= 8; c++){
+        const o = row[c-1];
+        if(o < c) continue;
+        ms.push({ id:'bw_'+g+'_r'+(r+1)+'_'+c+'v'+o, bwRound:r, bwG:g, bwC:[c, o],
+          slots:[{seed:null, isBye:false}, {seed:null, isBye:false}], advanceTo:null, redrawOnToggle:true });
+      }
+    });
+    rounds.push(ms);
+  });
+  const S = function(){ return {seed:null, isBye:false}; };
+  rounds.push([
+    { id:'bw_w1', slots:[S(),S()], advanceTo:{matchId:'bw_s1', slotIndex:0} },
+    { id:'bw_w2', slots:[S(),S()], advanceTo:{matchId:'bw_s2', slotIndex:1} }
+  ]);
+  rounds.push([
+    { id:'bw_s1', slots:[S(),S()], advanceTo:{matchId:'bw_f', slotIndex:0} },
+    { id:'bw_s2', slots:[S(),S()], advanceTo:{matchId:'bw_f', slotIndex:1} }
+  ]);
+  rounds.push([ { id:'bw_f', slots:[S(),S()], advanceTo:{matchId:'bw_champ', slotIndex:0} } ]);
+  return rounds;
+}
+/* 循環賽格子：第 r 列（0~9）、g 組第 c 位（1~8） */
+function bw3Cell(g, c, r){
+  const xs = BW3.cols[g];
+  return { x0:xs[c-1], x1:xs[c], y0:BW3.rowsY[r], y1:BW3.rowsY[r+1] };
+}
+/* 名次欄寫的數字（「1」「第1名」都可以），沒寫回傳 0 */
+function bw3Rank(stageId, g, c){
+  const m = bw3Val(bw3Id('mc', stageId, g, c)).match(/\d+/);
+  return m ? parseInt(m[0], 10) : 0;
+}
+/* 名次 1~3 帶進淘汰賽的種子格；名字換了，那一場原本標的勝負（和往後晉級的名字）一起清掉 */
+function bw3SyncSeats(stageId){
+  Object.keys(BW3_SEATS).forEach(function(seat){
+    const g = seat[0], rank = parseInt(seat[1], 10);
+    let name = '';
+    for(let c = 1; c <= 8; c++){ if(bw3Rank(stageId, g, c)===rank){ name = BW3_NAMES[g][c-1]; break; } }
+    const mid = BW3_SEATS[seat][0], idx = BW3_SEATS[seat][1];
+    const el = document.getElementById(inputId(stageId, mid, idx));
+    if(!el || el.value===name) return;
+    const m = matchRegistry[stageId] && matchRegistry[stageId][mid];
+    [0, 1].forEach(function(i){
+      const se = document.getElementById(slotWrapId(stageId, mid, i));
+      if(se && se.classList.contains('winner') && m && m.advanceTo) clearSlotDownstream(stageId, m.advanceTo.matchId, m.advanceTo.slotIndex);
+      if(se) se.classList.remove('winner', 'loser');
+    });
+    el.value = name;
+  });
+}
+function drawBw3(ctx, stageId, W, H){
+  const sx = W/BW3.W, sy = H/BW3.H;
+  const INK = '#1a1a1a';
+  const sans = '"Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif';
+  const serif = '"Noto Serif TC","Noto Serif CJK TC","Source Han Serif TC","PMingLiU","MingLiU",serif';
+  function circle(b, win){
+    const h = (b.y1-b.y0)*sy, cx = (b.x0+(b.x1-b.x0)*0.42)*sx, cy = (b.y0+b.y1)/2*sy;
+    const rad = h*0.3;
+    ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI*2);
+    if(win){ ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = rad*0.14; ctx.strokeStyle = INK; ctx.stroke(); }
+    else { ctx.fillStyle = INK; ctx.fill(); }
+  }
+  function text(b, txt, weight, ratio, family){
+    if(!txt) return;
+    const w = (b.x1-b.x0)*sx, h = (b.y1-b.y0)*sy;
+    let fs = Math.round(h*ratio);
+    ctx.font = weight+' '+fs+'px '+family;
+    while(fs > 5 && ctx.measureText(txt).width > w*0.9){ fs--; ctx.font = weight+' '+fs+'px '+family; }
+    ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, (b.x0+b.x1)/2*sx, (b.y0+b.y1)/2*sy+h*0.03);
+  }
+  /* 循環賽 ○● ＋ 主分 */
+  const wins = {}, played = {};
+  buildBw3Rounds().slice(0, 7).forEach(function(ms){
+    ms.forEach(function(m){
+      const w = slotIsWinner(stageId, m.id, 0) ? 0 : (slotIsWinner(stageId, m.id, 1) ? 1 : -1);
+      if(w < 0) return;
+      [0, 1].forEach(function(i){
+        const k = m.bwG+m.bwC[i];
+        played[k] = true;
+        if(i===w) wins[k] = (wins[k]||0)+1;
+        circle(bw3Cell(m.bwG, m.bwC[i], m.bwRound), i===w);
+      });
+    });
+  });
+  ['A','B'].forEach(function(g){
+    for(let c = 1; c <= 8; c++){
+      /* 加賽：圈＋右下角對手序號（跟底圖印的序號同位置、同大小） */
+      const jb = bw3Cell(g, c, 7), js = bw3Val(bw3Id('js', stageId, g, c)), jo = bw3Val(bw3Id('jo', stageId, g, c));
+      if(js==='W' || js==='L') circle(jb, js==='W');
+      if(jo){
+        const h = (jb.y1-jb.y0)*sy;
+        ctx.font = '400 '+Math.round(h*0.3)+'px '+serif;
+        ctx.fillStyle = INK; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+        ctx.fillText(jo, (jb.x1-4)*sx, (jb.y1-9)*sy);
+      }
+      const k = g+c, manual = bw3Val(bw3Id('zf', stageId, g, c));
+      text(bw3Cell(g, c, 8), manual || (played[k] ? String(wins[k]||0) : ''), '500', 0.6, sans);
+      text(bw3Cell(g, c, 9), bw3Val(bw3Id('mc', stageId, g, c)), '500', 0.6, sans);
+    }
+  });
+  /* 淘汰賽名字 */
+  Object.keys(BW3_KO_SLOTS).forEach(function(mid){
+    BW3_KO_SLOTS[mid].forEach(function(box, i){
+      const el = document.getElementById(inputId(stageId, mid, i));
+      const name = el ? el.value.trim() : '';
+      const r = BW3.ko[box];
+      text({x0:r[0], y0:r[1], x1:r[2], y1:r[3]}, name, '600', 0.78, serif);
+    });
+  });
+}
+function renderBw3Overlay(st){
+  const stageId = st.id;
+  const rounds = buildBw3Rounds();
+  const wrap = document.createElement('div');
+  wrap.className = 'zh-overlay-wrap';
+  const img = document.createElement('img');
+  img.src = viewImageUrl(BW3_IMAGE_URL);
+  img.className = 'zh-overlay-img';
+  img.draggable = false;
+  wrap.appendChild(img);
+  attachOverlayLoadingHint(wrap, img);
+  const canvasEl = document.createElement('canvas');
+  canvasEl.className = 'zh-overlay-canvas';
+  wrap.appendChild(canvasEl);
+  /* 底圖只有 1191 寬，畫布放大 2 倍畫，圈圈和字才不會糊 */
+  function doRedraw(){
+    if(!img.naturalWidth) return;
+    const cw = img.naturalWidth*2, ch = img.naturalHeight*2;
+    if(canvasEl.width!==cw || canvasEl.height!==ch){ canvasEl.width = cw; canvasEl.height = ch; }
+    const ctx = canvasEl.getContext('2d');
+    ctx.clearRect(0,0,canvasEl.width,canvasEl.height);
+    drawBw3(ctx, stageId, canvasEl.width, canvasEl.height);
+  }
+  zhRedrawFns[stageId] = doRedraw;
+  img.addEventListener('load', doRedraw);
+  function pct(x0, y0, x1, y1){
+    return 'left:'+(x0/BW3.W*100)+'%;top:'+(y0/BW3.H*100)+'%;width:'+((x1-x0)/BW3.W*100)+'%;height:'+((y1-y0)/BW3.H*100)+'%;';
+  }
+  function addSlot(m, slotIdx, b, cls, title, name, clickable){
+    const container = document.createElement('div');
+    container.id = slotWrapId(stageId, m.id, slotIdx);
+    container.className = 'zh-slot '+cls;
+    container.style.cssText = pct(b.x0, b.y0, b.x1, b.y1);
+    if(title) container.title = title;
+    const el = document.createElement('input');
+    el.type = 'text'; el.readOnly = true;
+    el.id = inputId(stageId, m.id, slotIdx);
+    el.className = 'zh-slot-input';
+    el.value = name || '';
+    el.style.color = 'transparent'; /* 名字都畫在畫布上 */
+    if(clickable) container.addEventListener('click', function(){ toggleWinner(stageId, m.id, slotIdx); });
+    container.appendChild(el);
+    wrap.appendChild(container);
+    const badge = document.createElement('span');
+    badge.id = seedBadgeId(stageId, m.id, slotIdx);
+    badge.className = 'seed-badge';
+    badge.style.display = 'none';
+    wrap.appendChild(badge);
+  }
+  /* 循環賽：每局兩格（兩位選手各自那一格） */
+  rounds.slice(0, 7).forEach(function(ms){
+    ms.forEach(function(m){
+      matchRegistry[stageId][m.id] = m;
+      [0, 1].forEach(function(i){
+        const c = m.bwC[i], o = m.bwC[1-i], name = BW3_NAMES[m.bwG][c-1];
+        addSlot(m, i, bw3Cell(m.bwG, c, m.bwRound), 'bw3-rr',
+          m.bwG+'組 '+name+' 勝（對 '+o+' 號 '+BW3_NAMES[m.bwG][o-1]+'；再點一次取消）', name, true);
+      });
+    });
+  });
+  /* 淘汰賽 */
+  const champ = { id:'bw_champ', slots:[{seed:null, isBye:false}], advanceTo:null };
+  rounds.slice(7).forEach(function(ms){ ms.forEach(function(m){ matchRegistry[stageId][m.id] = m; }); });
+  matchRegistry[stageId][champ.id] = champ;
+  Object.keys(BW3_KO_SLOTS).forEach(function(mid){
+    const m = matchRegistry[stageId][mid];
+    BW3_KO_SLOTS[mid].forEach(function(box, i){
+      const r = BW3.ko[box];
+      const seat = /^[AB][123]$/.test(box);
+      addSlot(m, i, {x0:r[0]-1, y0:r[1]-1, x1:r[2]+1, y1:r[3]+1}, 'bw3-ko'+(mid==='bw_champ' ? ' zh-champion-slot' : ''),
+        mid==='bw_champ' ? '' : (seat ? box+'（循環賽名次填好會自動帶入）：點一下＝這位勝' : '點一下＝這位勝'), '', mid!=='bw_champ');
+    });
+  });
+  /* 主分、名次、加賽：隱藏欄位（mini-input 會跟著存檔）＋點的區域 */
+  function hidden(id){
+    const h = document.createElement('input');
+    h.type = 'hidden'; h.id = id; h.className = 'mini-input';
+    wrap.appendChild(h);
+    return h;
+  }
+  function area(b, title, onClick, onRight){
+    const a = document.createElement('div');
+    a.className = 'bw3-edit';
+    a.title = title;
+    a.style.cssText = 'position:absolute;cursor:pointer;z-index:3;'+pct(b.x0, b.y0, b.x1, b.y1);
+    a.addEventListener('click', onClick);
+    if(onRight) a.addEventListener('contextmenu', function(e){ e.preventDefault(); onRight(); });
+    wrap.appendChild(a);
+  }
+  function done(){ doRedraw(); saveState(); }
+  ['A','B'].forEach(function(g){
+    for(let c = 1; c <= 8; c++){
+      const name = BW3_NAMES[g][c-1];
+      const zf = hidden(bw3Id('zf', stageId, g, c)), mc = hidden(bw3Id('mc', stageId, g, c));
+      const js = hidden(bw3Id('js', stageId, g, c)), jo = hidden(bw3Id('jo', stageId, g, c));
+      area(bw3Cell(g, c, 8), g+'組 '+name+' 主分：點一下手動填寫（留空＝自動算勝場數）', function(){
+        const ans = prompt(g+'組 '+c+'號 '+name+' 主分\n（留空＝自動算勝場數）', zf.value);
+        if(ans===null) return;
+        zf.value = ans.trim(); done();
+      });
+      area(bw3Cell(g, c, 9), g+'組 '+name+' 名次：點一下填寫（填 1、2、3 會自動帶進右上淘汰賽）', function(){
+        const ans = prompt(g+'組 '+c+'號 '+name+' 名次\n（填 1、2、3 會自動帶進右上淘汰賽的 '+g+'1／'+g+'2／'+g+'3；留空＝清除）', mc.value);
+        if(ans===null) return;
+        mc.value = ans.trim();
+        bw3SyncSeats(stageId);
+        done();
+      });
+      area(bw3Cell(g, c, 7), g+'組 '+name+' 加賽：點一下切換 ○勝／●負／空白；按右鍵填對手序號', function(){
+        js.value = js.value==='W' ? 'L' : (js.value==='L' ? '' : 'W'); done();
+      }, function(){
+        const ans = prompt(g+'組 '+c+'號 '+name+' 加賽的對手序號（1~8；留空＝清除）', jo.value);
+        if(ans===null) return;
+        jo.value = ans.trim(); done();
+      });
+    }
+  });
+  if(img.complete && img.naturalWidth) doRedraw();
+  setTimeout(doRedraw, 0);
+  return {wrap, data:{rounds:rounds, hasChampion:false, irregularPrefix:0, customLabels:BW3_LABELS.slice()}};
+}
+function downloadBw3Composite(){
+  const img = new Image();
+  img.onload = function(){
+    const W = fullImageWidth(BW3_IMAGE_URL, img), H = img.naturalHeight * W / img.naturalWidth;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, W, H);
+    drawBw3(ctx, currentBracket.stageId, W, H);
+    canvas.toBlob(function(blob){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (currentBracket.title||'賽程圖')+'_'+(currentBracket.stageName||'')+'.jpg';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 'image/jpeg', 0.92);
+  };
+  img.src = viewImageUrl(BW3_IMAGE_URL);
 }
 
 /* ============ 2026 全國大學生圍棋十傑賽（2026-11-04）============
@@ -6980,6 +7289,9 @@ function renderSingleElimStage(st){
   if(st.customBracket==='korea2026'){
     return renderKr26Overlay(st);
   }
+  if(st.customBracket==='bawang3'){
+    return renderBw3Overlay(st);
+  }
   if(st.customBracket==='daxue2026' || st.customBracket==='peidui2026'){
     return renderDaxue2026Overlay(st);
   }
@@ -7034,7 +7346,7 @@ function renderStage(st, title){
   section.className='stage-block';
   const isOverlay = (st.customBracket==='qiwang19circle') || (st.customBracket==='qiwang20prelim') || (st.customBracket==='qiwang20fusai') || (st.customBracket==='guoshou22') || (st.customBracket==='qiwang20qualifier') || (st.customBracket==='zhonghuan69')
     || (st.customBracket==='kuaiqi7prelimImg' && st.count===39 && KUAIQI7_PRELIM_IMAGE_URL && KUAIQI7_PRELIM_IMAGE_URL.indexOf('PLACEHOLDER')!==0)
-    || st.customBracket==='xuanlePrelim' || st.customBracket==='xuanleMain48' || st.customBracket==='xuanleFinal' || st.customBracket==='qixian2' || st.customBracket==='longxing2' || st.customBracket==='qiwang19challenge' || st.customBracket==='daxue2026' || st.customBracket==='guoshou22challenge' || st.customBracket==='peidui2026' || st.customBracket==='haifeng64' || st.customBracket==='haifengFinal' || st.customBracket==='haifengQual' || st.customBracket==='korea2026';
+    || st.customBracket==='xuanlePrelim' || st.customBracket==='xuanleMain48' || st.customBracket==='xuanleFinal' || st.customBracket==='qixian2' || st.customBracket==='longxing2' || st.customBracket==='qiwang19challenge' || st.customBracket==='daxue2026' || st.customBracket==='guoshou22challenge' || st.customBracket==='peidui2026' || st.customBracket==='haifeng64' || st.customBracket==='haifengFinal' || st.customBracket==='haifengQual' || st.customBracket==='korea2026' || st.customBracket==='bawang3';
   if(!isOverlay){
     const header=document.createElement('div');
     header.className='stage-header';
@@ -7643,7 +7955,7 @@ function renderStageEntry(){
     return;
   }
   /* 玄樂盃決賽：兩人姓名印在底圖上，一樣跳過填選手 */
-  if(stageDef.customBracket==='xuanleFinal' || stageDef.customBracket==='guoshou22challenge' || stageDef.customBracket==='korea2026'){
+  if(stageDef.customBracket==='xuanleFinal' || stageDef.customBracket==='guoshou22challenge' || stageDef.customBracket==='korea2026' || stageDef.customBracket==='bawang3'){
     generateXuanleFinalStage(stageDef.customBracket);
     return;
   }
@@ -7820,6 +8132,7 @@ function showExistingStage(key, stageDef){
     '<p class="hint" style="margin-top:0;">「'+escapeHtml(stageDef.name)+'」已經有資料，下面顯示的就是目前的賽程表，可以直接繼續記錄勝負。'+
       (MANUAL_EDIT_BRACKETS.indexOf(stageDef.customBracket)!==-1 ? '<br>特殊情況（例如雙方都沒到要寫「棄」）：在格子上按<b>滑鼠右鍵</b>可以直接修改那一格的文字。' : '')+
       (stageDef.customBracket==='korea2026' ? '<br>記錄勝負：點那一局的<b>左半（韓國那格）＝韓國勝</b>、<b>右半（臺灣那格）＝臺灣勝</b>，勝的畫白圈、輸的畫黑圈，每輪總分自動算；點錯再點一次取消。<b>總分格</b>和<b>右上冒號兩邊的總比分</b>可以點一下手動填寫（總分格留空＝自動算；總比分只顯示手填的）。' : '')+
+      (stageDef.customBracket==='bawang3' ? '<br>循環賽：點某人那一輪的格子＝<b>他勝</b>（畫 ○，對手那格自動畫 ●），點錯再點一次取消；主分自動算勝場數（點一下可手填）。<b>加賽</b>：點一下切換 ○／●／空白，按<b>右鍵</b>填對手序號。<b>名次</b>點一下填寫，填 1、2、3 的人會自動帶進右上淘汰賽（A1～B3）。淘汰賽：點勝的那一格，自動晉級到下一格。' : '')+
       (stageDef.customBracket==='haifengFinal' ? '<br>記錄勝負：點該局那一列的<b>左半邊＝01（左邊那位）勝</b>、<b>右半邊＝02（右邊那位）勝</b>，接著輸入成績（例：白中盤勝）；再點一次取消；成績打錯在那一列按<b>右鍵</b>改。' : '')+
       (stageDef.customBracket==='longxing2' ? '<br>決賽三番勝負：4強打完後，兩位決賽選手會自動帶入中央三條灰欄。點該局灰欄的<b>左半邊＝左邊那位勝</b>、<b>右半邊＝右邊那位勝</b>，接著輸入成績（例：白中盤勝）；再點一次取消；成績打錯在欄上按<b>滑鼠右鍵</b>修改。先拿 2 勝的自動填進最上面的冠軍格。' : '')+
       (stageDef.customBracket==='peidui2026' ? '<br>每打完一場：在瑞士制排陣網站按「複製給賽程表」，回來按賽程表上方的「📋 貼上排陣資料」，整張表（姓名、○●、對手、↑↓）就會更新。隊名在排陣網站打成「韓裕民 趙季涵」（兩個名字中間空一格）。主分、輔分、名次平常不顯示，最後一輪記成績時按「顯示主分・輔分・名次」（輔分和前 '+PEIDUI_GRID.top+' 名要第五場全部有成績才會出現）。名次欄按<b>滑鼠右鍵</b>可以改字。' : '')+
@@ -8247,7 +8560,7 @@ function pubRememberStruct(key, struct){
     .catch(function(e){ console.warn('官網賽程結構另存失敗', e); });
 }
 const PUB_DOC_URL = 'https://firestore.googleapis.com/v1/projects/test-5cfc9/databases/(default)/documents/public_pairings/current';
-const PUB_EXCLUDE_PRESETS = ['test', 'haifeng', 'korea2026']; /* 測試用比賽永遠不送官網；haifeng 目前是 2025 模擬資料（2026-12-01），2027 正式開打前要拿掉 */
+const PUB_EXCLUDE_PRESETS = ['test', 'haifeng', 'korea2026', 'bawang3']; /* 測試用比賽永遠不送官網；haifeng 目前是 2025 模擬資料（2026-12-01），2027 正式開打前要拿掉；bawang3 等使用者確認要不要送官網（日期已備好在 PUB_DEFAULT_DATES） */
 
 /* 目前畫面上這個階段的「輪次→對局編號」結構；跟列印成績表／對陣文字／📷匯入用同一份 stageRoundInfos */
 function buildPubStruct(){
@@ -8292,6 +8605,10 @@ function pubRoundText(struct, r){
    key 是 customBracket，裡面用輪次選單上的文字對應。上午＝10:00、下午＝14:00（官網那邊統計公告用的值），
    底圖沒寫上下午的就不填時間。⚠ 換新一屆的底圖時，這裡也要跟著換。 */
 const PUB_DEFAULT_DATES = {
+  /* 第3屆霸王賽：照底圖（上午 10:00、下午 14:00 是官網統計用的值） */
+  bawang3: { '第一輪（12/21上午）':'2026-12-21 10:00', '第二輪（12/21下午）':'2026-12-21 14:00', '第三輪（12/22上午）':'2026-12-22 10:00',
+    '第四輪（12/22下午）':'2026-12-22 14:00', '第五輪（12/23上午）':'2026-12-23 10:00', '第六輪（12/23下午）':'2026-12-23 14:00',
+    '第七輪（12/24上午）':'2026-12-24 10:00', '外卡戰':['2026-12-29 10:00','2026-12-29 14:00'], '決賽':'2026-12-30 10:00' }, /* 四強：上面那場 12/29 下午，下面那場底圖沒印，確定後加 '四強':['2026-12-29 14:00','日期 時間'] */
   zhonghuan69: { '1回賽':'2026-09-04', '2回賽':'2026-09-11', '3回賽':'2026-09-18', '16強賽':'2026-10-16 11:00', '8強賽':'2026-10-30 11:00', '4強賽':'2026-11-06 11:00' }, /* 2026-10-30 換新底圖：8強、4強各延一週 */
   guoshou22: { '1回賽':'2026-09-07', '2回賽':'2026-09-14', '3回賽':'2026-09-21', '16強賽':'2026-10-05', '8強賽':'2026-11-02 11:00', '4強賽':'2026-11-09 11:00', '挑戰者決定賽':'2026-11-16 11:00' },
   /* 本賽的「決賽」2026-10-21 起改由獨立的「決賽」階段（xuanleFinal，一局一筆、各局各自標勝方）送，這裡拿掉免得重複 */
@@ -9648,6 +9965,10 @@ function downloadBracketSVG(){
   }
   if(currentStConfig && currentStConfig.customBracket==='korea2026'){
     downloadKr26Composite();
+    return;
+  }
+  if(currentStConfig && currentStConfig.customBracket==='bawang3'){
+    downloadBw3Composite();
     return;
   }
   if(currentStConfig && currentStConfig.customBracket==='qiwang19challenge'){
