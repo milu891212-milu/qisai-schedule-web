@@ -4096,7 +4096,7 @@ function drawBw3(ctx, stageId, W, H){
   const sans = '"Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif';
   const serif = '"Noto Serif TC","Noto Serif CJK TC","Source Han Serif TC","PMingLiU","MingLiU",serif';
   function circle(b, win){
-    const h = (b.y1-b.y0)*sy, cx = (b.x0+(b.x1-b.x0)*0.42)*sx, cy = (b.y0+b.y1)/2*sy;
+    const h = (b.y1-b.y0)*sy, cx = (b.x0+b.x1)/2*sx, cy = (b.y0+b.y1)/2*sy;
     const rad = h*0.3;
     ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI*2);
     if(win){ ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = rad*0.14; ctx.strokeStyle = INK; ctx.stroke(); }
