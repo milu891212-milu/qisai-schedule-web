@@ -961,14 +961,18 @@ function fullPlan(){
   const firstDate = m => Math.min(...m.sel.flatMap(hdD).map(dnum).concat([99999]));
   feeModels.sort((a,b)=>firstDate(a)-firstDate(b));
   const colLabel = (m, c) => m.allCols.filter(x=>x.nGames>0).length===1 ? String(m.rec.currentBracket.stageName||c.label).replace(RE_JIE,'').trim() : cleanRoundLabel(c.label);
-  const cols = feeModels.flatMap(m=>m.sel.map(c=>({m, c, label: colLabel(m, c), dates: hdD(c), amount: AMOUNT_ROUNDS.test(cleanRoundLabel(c.label))})));
+  const cols0 = feeModels.flatMap(m=>m.sel.map(c=>({m, c, label: colLabel(m, c), dates: hdD(c), amount: AMOUNT_ROUNDS.test(cleanRoundLabel(c.label))})));
+  /* 決賽跟前面輪次放在同一階段的比賽（龍星、碁聖、玄樂）：決賽只有獎金、沒有對局費 → 不出 0 元的明細頁（使用者 2026-12-22）。
+     真的有填金額就照留，免得漏請；敗部決賽、挑戰者決定賽有對局費，不算在內 */
+  const isPrizeRound = x => /^決賽/.test(cleanRoundLabel(x.c.label)) && !x.m.rows.some(p=>feeNum((cellOf(x.m, p, x.c)||{}).fee));
+  const finCols = cols0.filter(isPrizeRound), cols = cols0.filter(x=>finCols.indexOf(x)<0);
   // 名單順序：人最多的階段（本賽）照它的順序，其他階段（資格賽）沒進本賽的人接在後面（照範本）
   const main = feeModels.slice().sort((a,b)=>b.rows.length-a.rows.length)[0] || null;
   const P = {}, order = [];
   const add = m => m.rows.forEach(p=>{ (P[p.name] = P[p.name] || {})[m.key] = p; if(order.indexOf(p.name)<0) order.push(p.name); });
   if(main) add(main);
   feeModels.forEach(m=>{ if(m!==main) add(m); });
-  return {feeModels, final, cols, main, P, order};
+  return {feeModels, final, finCols, cols, main, P, order};
 }
 function planCell(plan, name, col){
   const p = (plan.P[name]||{})[col.m.key];
@@ -995,10 +999,11 @@ function planNote(plan, m, name){
 const CN_NUM = '〇一二三四五六七八九十';
 function prizeAuto(plan){
   const out = {'冠軍':{n:'', a:'', c:''}, '亞軍':{n:'', a:'', c:''}};
-  const f = plan.final;
+  // 沒有獨立的決賽階段 → 看同一階段裡的決賽那幾局
+  const fc = plan.finCols, f = plan.final || (fc.length ? {rows:fc[0].m.rows, ev:fc[0].m.ev, allCols:fc.filter(x=>x.m===fc[0].m).map(x=>x.c), src:fc[0].m} : null);
   if(f){
-    const has = (p, c, s) => String(cellOf(f, p, c).mark||'').indexOf(s)>=0;
-    const w = f.rows.map(p=>({n:p.name, w:f.allCols.filter(c=>has(p, c, '○')).length, l:f.allCols.filter(c=>has(p, c, '╳')).length})).sort((a,b)=>b.w-a.w);
+    const has = (p, c, s) => String((cellOf(f.src||f, p, c)||{}).mark||'').indexOf(s)>=0;
+    const w = f.rows.map(p=>({n:p.name, w:f.allCols.filter(c=>has(p, c, '○')).length, l:f.allCols.filter(c=>has(p, c, '╳')).length})).filter(x=>x.w+x.l>0).sort((a,b)=>b.w-a.w);
     if(w.length>=2 && w[0].w>w[1].w){
       const cn = k => CN_NUM[k] || String(k);
       out['冠軍'].n = w[0].n; out['亞軍'].n = w[1].n;
@@ -1030,7 +1035,7 @@ function planBatches(plan){
   const b = [];
   if(det.length) b.push(det.join('+'));
   if(amt.length) b.push(amt.join('+'));
-  if(plan.final) b.push(finalName(plan));
+  if(plan.final || plan.finCols.length) b.push(finalName(plan));
   return b;
 }
 function finalName(plan){ return plan.final ? String(plan.final.rec.currentBracket.stageName||'決賽').replace(RE_JIE,'').trim() : '決賽'; }
@@ -1048,7 +1053,7 @@ function rowBatch(r, plan){
   if(!m || m.err) return null;
   if(isFinalModel(m)) return finalName(plan);
   const col = plan.cols.find(x=>x.m.key===r.st && x.c.id===r.r);
-  if(!col) return null;
+  if(!col) return plan.finCols.some(x=>x.m.key===r.st && x.c.id===r.r) ? finalName(plan) : null;
   return plan.cols.filter(x=>x.amount===col.amount).map(x=>x.label).join('+');
 }
 /* 照時間排：階段（照請款順序，決賽最後）→ 輪次 → 輸入順序 */
@@ -1191,7 +1196,7 @@ const XS = {
 };
 const NUMF = '#,##0', NUMF_DASH = '#,##0;-#,##0;"-"';
 function addWs(wb, used, name, landscape){
-  let nm = String(name).replace(/[\\\/\?\*\[\]:]/g,'').slice(0,28) || '工作表', base = nm, i = 2;
+  let nm = String(name).replace(/[\\\/\?\*\[\]:]/g,'').replace(/[／＼]/g,'、').replace(/[？＊［］：]/g,'').slice(0,28) || '工作表', base = nm, i = 2;   // 全形 ／ 等 Excel 也不接受（整個檔會打不開）
   while(used.has(nm)) nm = base+'('+(i++)+')';
   used.add(nm);
   const ws = wb.addWorksheet(nm, {pageSetup:{paperSize:9, orientation: landscape ? 'landscape' : 'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0,
@@ -1230,22 +1235,24 @@ function printFit(ws){
     // 縮到 80% 還放得進一頁的就印一頁（簽名格不會跑到下一頁）；
     // 較長的名單（使用者 2026-12-04）：控制在兩頁內，放得下就放大填滿紙寬，放不下由 Excel 縮到兩頁
     const one = sH >= 0.8;
-    return {one, pages: one ? 1 : 2, sc: Math.max(0.3, Math.min(2, one ? Math.min(sW, sH) : Math.min(sW, sH2)))};
+    return {one, pages: one ? 1 : 2, sW, sc: Math.max(0.3, Math.min(2, one ? Math.min(sW, sH) : Math.min(sW, sH2)))};
   };
   let land = ps.orientation==='landscape', f = fit(land);
   // 原本方向得縮小才放得進一頁、換方向反而比較大 → 換方向（例如 16強+8強+4強 橫的 86% → 直的 92%，兩邊不會空一大塊）
   if(f.one && f.sc < 1){ const g = fit(!land); if(g.one && g.sc > f.sc){ land = !land; f = g; } }
   ps.orientation = land ? 'landscape' : 'portrait';
   /* 使用者 2026-12-04：不要用列印縮放，直接把欄寬、列高、字放大（Excel 打開就是大的、列印 100%） */
-  if(f.sc > 1.02){
-    const k = f.sc;
-    for(let c=1; c<=lastC; c++){ const col = ws.getColumn(c), px = ((col.width || 9)*7 + 5)*k; col.width = Math.round((px-5)/7*10)/10; }
+  /* 2026-12-22：長名單（64強、32強、合併）受列高限制放不大，兩側會空一大塊 → 欄寬另外算，自己拉到填滿紙寬（最多 1.8 倍），
+     字也再大一點（不超過列高放得下的大小）。kr＝列高倍率、kc＝欄寬倍率；f.sc<1 時 Excel 會整張縮，欄寬要先補回來 */
+  const kr = f.sc > 1.02 ? f.sc : 1, kc = Math.max(kr, Math.min(1.8*kr, f.sW/Math.min(1, f.sc))), kf = Math.max(kr, Math.min(kc, kr*1.15));
+  if(kc > 1.02){
+    for(let c=1; c<=lastC; c++){ const col = ws.getColumn(c), px = ((col.width || 9)*7 + 5)*kc; col.width = Math.round((px-5)/7*10)/10; }
     for(let r=1; r<=lastR; r++){
-      const row = ws.getRow(r); row.height = Math.round((row.height || 15)*k*10)/10;
+      const row = ws.getRow(r); row.height = Math.round((row.height || 15)*kr*10)/10;
       row.eachCell({includeEmpty:true}, cell=>{
         if(cell.isMerged && cell.master!==cell) return;
-        const ft = cell.font || {};
-        cell.font = Object.assign({}, ft, {size: Math.round((ft.size || 11)*k*2)/2});
+        const ft = cell.font || {}, sz = ft.size || 11;
+        cell.font = Object.assign({}, ft, {size: Math.round(Math.max(sz*kr, Math.min(sz*kf, row.height*0.7))*2)/2});
       });
     }
   }
@@ -1308,7 +1315,8 @@ function writeTable(wb, used, name, o){
     hd(H2, cc, c.h);
     if(c.g!==undefined){ const sp = c.span||1; if(sp>1) ws.mergeCells(H1, cc, H1, cc+sp-1); hd(H1, cc, c.g); }
   });
-  ws.getRow(H1).height = two ? 22 : 34; if(two) ws.getRow(H2).height = 22;
+  const longH = two && o.cols.some(c=>c.h!=null && (c.span||1)===1 && String(c.g||'').length*2 > (c.w||10));   // 輪次名稱太長會折兩行（棋王賽 勝部2回／敗部1回）→ 加高
+  ws.getRow(H1).height = two ? (longH ? 32 : 22) : 34; if(two) ws.getRow(H2).height = 22;
   const R0 = H2+1;
   const rows = o.rows.slice(), want = Math.max(o.minRows||1, rows.length + (o.pad||0));
   while(rows.length < want) rows.push({vals:[]});
@@ -1379,7 +1387,7 @@ function writeForm(wb, used, name, org, act, rqDate, head1, items){
     let x = put(C0, it.d||''); x.font = XS.font(12); x.alignment = XS.center;
     x = put(C0+1, it.n||''); x.font = XS.font(12, true); x.alignment = XS.center;
     ws.mergeCells(r, C0+2, r, C0+3);
-    x = put(C0+2, it.c||''); x.font = XS.font(12); x.alignment = {horizontal:'left', vertical:'middle', wrapText:true, indent:1};
+    x = put(C0+2, it.c||''); x.font = XS.font(12); x.alignment = {horizontal:'left', vertical:'middle', shrinkToFit:true, indent:1};   // 太長就縮小成一行（折行會被列高切掉）
     x = put(C0+4, it.a===''||it.a==null ? '' : feeVal(it.a)); x.font = XS.font(12); x.alignment = {horizontal:'right', vertical:'middle', indent:1}; x.numFmt = NUMF;
     x = put(C0+5, it.note||''); x.font = XS.font(11); x.alignment = XS.center;
     ws.getRow(r).height = 30; r++;
@@ -1426,7 +1434,7 @@ function writeForm(wb, used, name, org, act, rqDate, head1, items){
 async function downloadFull(opt){
   opt = opt || {};
   const plan = fullPlan();
-  const finalOn = !!(plan.final && stLocal(plan.final.key).on);
+  const finalOn = plan.final ? !!stLocal(plan.final.key).on : plan.finCols.length>0;
   if(!plan.cols.length && !(opt.claim && finalOn)){ toast('先勾選階段和輪次'); return; }
   const wb = new ExcelJS.Workbook(), used = new Set();
   wb.calcProperties.fullCalcOnLoad = true;   // 開檔時重算（手填稅款後公式會跟著變）
@@ -1453,7 +1461,8 @@ async function downloadFull(opt){
   const formBatches = pb.concat(workBatches.filter(b=>pb.indexOf(b)<0));
   const staffNames = []; ss.forEach(x=>{ if(x.r.n && staffNames.indexOf(x.r.n)<0) staffNames.push(x.r.n); });
   const workOf = (n, b) => ss.filter(x=>x.r.n===n && x.b===b).reduce((a, x)=>a+feeNum(x.r.a), 0);
-  const actOf = b => batchDates(b).act || (title+' '+b);
+  const shortB = b => { const p = String(b).split('+'); return p.length>3 ? p[0]+'~'+p[p.length-1] : b; };   // 輪次太多字會縮到看不見 → 只寫頭尾
+  const actOf = b => batchDates(b).act || (title+' '+shortB(b));
   const rq = b => rocDate(batchDates(b).rq, true);
   const pay = b => rocDate(batchDates(b).pay || batchDates(b).rq, false) || b;
 
@@ -1538,7 +1547,7 @@ async function downloadFull(opt){
   const pz = (()=>{
     const cols = [{g:'姓  名', w:13, t:'name'}, {g:'內容摘要', w:14, t:'text'}, {g:'金  額', w:14, t:'num'}, {g:'代扣稅款', w:14, t:'num'}, {g:'淨  額', w:14, t:'num'}];
     const list = prize.length ? prize : [];
-    const rows = list.map(x=>({key:x.n, vals:[x.n, x.l, x.a==='' ? '' : feeVal(x.a), '', rr=>({formula:colLetter(4)+rr+'-'+colLetter(5)+rr, result:feeNum(x.a)})]}));
+    const rows = list.map(x=>({key:x.n, vals:[x.n, x.l, x.a==='' ? '' : feeVal(x.a), '', rr=>({formula:'N('+colLetter(4)+rr+')-N('+colLetter(5)+rr+')', result:feeNum(x.a)})]}));
     return rank(writeTable(wb, used, '冠亞軍獎金', {titles:[org, title, '冠亞軍獎金'], cols, rows, minRows:2, tot:{label:1, text:'合計', cols:{2:'sum', 3:'sum', 4:'sum'}}, rowH:26}), 3);
   })();
   // 10. 對局費-全年（16強+8強+4強、合計 各有 給付金額／代扣稅款／補充保費）
@@ -1579,7 +1588,7 @@ async function downloadFull(opt){
     yRows.concat(staffOnly).forEach(n=>{
       const y = yRef(n, yr.cT), w = wRef(n);
       rows.push({key:n, vals:[rows.length+1, n, y, w, yRef(n, yr.cT+1), yRef(n, yr.cT+2),
-        rr=>({formula:L(2)+rr+'+'+L(3)+rr, result:valOf(y)+valOf(w)}), rr=>({formula:L(4)+rr, result:0}), rr=>({formula:L(5)+rr, result:0}), '', '']});
+        rr=>({formula:'SUM('+L(2)+rr+','+L(3)+rr+')', result:valOf(y)+valOf(w)}), rr=>({formula:L(4)+rr, result:0}), rr=>({formula:L(5)+rr, result:0}), '', '']});
     });
     prize.forEach(x=>{
       const pr = pRow(x.n);
@@ -1598,7 +1607,7 @@ async function downloadFull(opt){
     });
   }
   // 13. 冠亞軍獎金請款單
-  if(prize.length || plan.final){
+  if(prize.length || plan.final || plan.finCols.length){
     const fb = finalName(plan);
     rank(writeForm(wb, used, '請款單-冠亞軍獎金', org, actOf(fb), rq(fb), '項目',
       prize.map(x=>({d:x.l, n:x.n, c:x.c, a:x.a, note:'代扣繳'}))), 2);
@@ -1609,7 +1618,8 @@ async function downloadFull(opt){
     [22, 16, 40].forEach((w, i)=>{ ws.getColumn(C0+i).width = w; });
     ws.mergeCells(2, C0, 2, C0+2); ws.getCell(2, C0).value = org;
     ws.mergeCells(3, C0, 3, C0+2); ws.getCell(3, C0).value = YEAR+title+'費用';
-    [2, 3].forEach(r=>{ ws.getCell(r, C0).font = XS.font(14, true); ws.getCell(r, C0).alignment = {horizontal:'center'}; });
+    [2, 3].forEach(r=>{ ws.getCell(r, C0).font = XS.font(14, true); ws.getCell(r, C0).alignment = XS.center; ws.getRow(r).height = 24; });
+    ws.getRow(4).height = 20; ws.getRow(5).height = 24;
     ws.getCell(4, C0).value = allDates.length ? YEAR+'/'+allDates[0].replace('.', '/')+'~'+allDates[allDates.length-1].replace('.', '/') : '';
     ws.getCell(4, C0+1).value = '參加人數'; ws.getCell(4, C0+2).value = yRows.length+'人';
     const head = 5;
@@ -1629,6 +1639,7 @@ async function downloadFull(opt){
     const rt = head+1+lines.length;
     const a = ws.getCell(rt, C0); a.value = '合  計'; a.font = XS.font(12, true); a.alignment = XS.center;
     const b = ws.getCell(rt, C0+1); b.value = SUMF(colLetter(C0+1), head+1, rt-1, pzV+yV+wV); b.numFmt = NUMF; b.font = XS.font(11, true); b.alignment = XS.center;
+    ws.getRow(rt).height = 24;
     boxBorders(ws, head, rt, C0, C0+2, head, rt);
   }
   // 下載請款單：只留圈起來的那幾頁（請款單-冠亞軍獎金、各輪明細、16強+8強+4強）
