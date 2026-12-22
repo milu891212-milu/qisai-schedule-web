@@ -1029,12 +1029,76 @@ function prizeOf(plan){
   const has = (e, f) => e[f]!=null && (f==='a' || String(e[f])!=='');
   return ['冠軍','亞軍'].map(l=>{ const e = s[l] || {}; return {l, n: has(e,'n') ? e.n : a[l].n, a: has(e,'a') ? e.a : a[l].a, c: has(e,'c') ? e.c : a[l].c, nEd: has(e,'n'), aEd: has(e,'a'), cEd: has(e,'c')}; });
 }
+/* ============ 代扣稅款、補充保費（使用者 2026-12-22 給的規則） ============
+   對局費：每次請款、每位棋士把這次的輪次加起來看，滿門檻才扣；不同次請款不累加（28,000 那次不扣，下一次 56,000 只扣 56,000 的）。
+   工作費：自己一張請款單單獨看，滿 90,500 才扣 5%。獎金：超過 20,000 扣 10%。非居住者另計。統一四捨五入到元。
+   門檻每年會變（30,900 是 116 年起的最低工資），要改改這裡就好 */
+const TAXR = {feeMin:90500, feeRate:0.05, nhiMin:30900, nhiRate:0.0211, prizeOver:20000, prizeRate:0.1, nonRate:0.06, nonMax:46350};
+const roundPct = (a, r) => Math.round(Math.round(a*r*1e6)/1e6);   // 先消掉小數誤差再四捨五入
+function nonResList(){ const o = (SETTINGS.staff||{}).__nonres || {}; return o[YEAR]!=null ? o[YEAR] : ['李真雄']; }
+function isNonRes(n){ return nonResList().indexOf(clean(n))>=0; }
+function editNonRes(v){
+  SETTINGS.staff = SETTINGS.staff || {}; const o = SETTINGS.staff.__nonres = SETTINGS.staff.__nonres || {};
+  o[YEAR] = [...new Set(String(v).split(/[\s,，、;；]+/).map(clean).filter(Boolean))];
+  saveSettings(); renderFull();
+}
+function feeDed(n, sum){
+  if(!(sum>0)) return {tax:0, nhi:0};
+  if(isNonRes(n)) return {tax:roundPct(sum, TAXR.nonRate), nhi:0};
+  return {tax: sum>=TAXR.feeMin ? roundPct(sum, TAXR.feeRate) : 0, nhi: sum>=TAXR.nhiMin ? roundPct(sum, TAXR.nhiRate) : 0};
+}
+/* 哪幾輪是同一次請款：存 staff[..].claim["階段key|輪次id"] = 組別；沒設過的照預設（前幾輪一次、16強+8強+4強 一次） */
+function claimGroups(plan){
+  const c = staffData().claim || {}, g = [];
+  plan.cols.forEach(x=>{
+    const id = c[x.m.key+'|'+x.c.id] || (x.amount ? 'amt' : 'det');
+    let q = g.find(y=>y.id===id); if(!q) g.push(q = {id, cols:[]});
+    q.cols.push(x);
+  });
+  const used = new Set();
+  g.forEach(q=>{ const b0 = q.cols.map(x=>x.label).join('+'); let nm = b0, i = 2; while(used.has(nm)) nm = b0+'('+(i++)+')'; used.add(nm); q.name = nm; });
+  return g;
+}
+function groupSum(plan, g, n){ return g.cols.reduce((t, col)=>{ const x = planCell(plan, n, col); return t + (x ? feeNum(x.fee) : 0); }, 0); }
+function setClaim(i, v){
+  const plan = fullPlan(), x = plan.cols[i]; if(!x) return;
+  const d = staffData(); d.claim = d.claim || {};
+  // 先把畫面上其他輪次的分組也記下來，免得之後換了勾選又跑回預設
+  claimGroups(plan).forEach(g=>g.cols.forEach(y=>{ d.claim[y.m.key+'|'+y.c.id] = g.id; }));
+  d.claim[x.m.key+'|'+x.c.id] = v==='new' ? 'c'+Date.now() : v;
+  saveSettings(); refreshStaff();
+}
+function claimChecked(){
+  const plan = fullPlan(); if(!plan.cols.length) return;
+  const d = staffData(); d.claim = d.claim || {}; const id = 'c'+Date.now();
+  plan.cols.forEach(y=>{ d.claim[y.m.key+'|'+y.c.id] = id; });
+  saveSettings(); refreshStaff();
+}
+function claimReset(){ delete staffData().claim; saveSettings(); refreshStaff(); }
+function claimInner(plan){
+  const gs = claimGroups(plan);
+  let h = '<h3>每次請款的範圍與扣款</h3><p class="muted" style="margin:0 0 4px">同一次請款的輪次，每位棋士加起來滿 '+fmt(TAXR.nhiMin)+' 扣補充保費 2.11%、滿 '+fmt(TAXR.feeMin)+' 扣稅 5%；不同次請款不累加。</p>';
+  h += '<div class="row" style="flex-wrap:wrap;gap:6px 14px">'+plan.cols.map((x, i)=>{
+    const cur = gs.findIndex(g=>g.cols.indexOf(x)>=0);
+    return '<label>'+esc(x.label)+' <select onchange="setClaim('+i+',this.value)">'+gs.map((g, k)=>'<option value="'+esc(g.id)+'"'+(k===cur?' selected':'')+'>第'+(k+1)+'次</option>').join('')+'<option value="new">＋另一次</option></select></label>';
+  }).join('')+'</div>';
+  h += '<p style="margin:6px 0"><button onclick="claimChecked()">把目前勾選的輪次全部記成同一次請款</button>'+(staffData().claim ? '　<button class="linkbtn" onclick="claimReset()">恢復預設分組</button>' : '')+'</p>';
+  h += '<table class="staff"><tr><th>請款</th><th>輪次</th><th>對局費</th><th>代扣稅款</th><th>補充保費</th><th>被扣的人（這次合計 → 扣款）</th></tr>';
+  gs.forEach((g, k)=>{
+    let sum = 0, tax = 0, nhi = 0; const who = [];
+    plan.order.forEach(n=>{
+      const a = groupSum(plan, g, n), d = feeDed(n, a); sum += a; tax += d.tax; nhi += d.nhi;
+      if(d.tax||d.nhi) who.push(esc(n)+(isNonRes(n)?'（非居住者）':'')+' '+fmt(a)+' → '+[d.tax?'稅 '+fmt(d.tax):'', d.nhi?'保費 '+fmt(d.nhi):''].filter(Boolean).join('、')
+        +(isNonRes(n) && a>TAXR.nonMax ? ' <b style="color:#c55a11">⚠ 超過 '+fmt(TAXR.nonMax)+'，稅率可能不是 6%，請會計確認</b>' : ''));
+    });
+    h += '<tr><td>第'+(k+1)+'次</td><td>'+esc(g.name)+'</td><td style="text-align:right">'+fmt(sum)+'</td><td style="text-align:right">'+fmt(tax)+'</td><td style="text-align:right">'+fmt(nhi)+'</td><td>'+(who.join('<br>') || '<span class="muted">沒有人滿門檻</span>')+'</td></tr>';
+  });
+  h += '</table><p style="margin:6px 0 0"><label>非居住者（'+esc(YEAR)+' 年，用頓號分開） <input value="'+esc(nonResList().join('、'))+'" style="width:220px" onchange="editNonRes(this.value)"></label> <span class="muted">對局費扣 6%、不扣補充保費；獎金的稅留空格手填</span></p>';
+  return h;
+}
 /* 請款批次：賽程表推出來的（前幾輪合併／16+8+4強／決賽）＋工作費手填時自己打的 */
 function planBatches(plan){
-  const det = plan.cols.filter(c=>!c.amount).map(c=>c.label), amt = plan.cols.filter(c=>c.amount).map(c=>c.label);
-  const b = [];
-  if(det.length) b.push(det.join('+'));
-  if(amt.length) b.push(amt.join('+'));
+  const b = claimGroups(plan).map(g=>g.name);
   if(plan.final || plan.finCols.length) b.push(finalName(plan));
   return b;
 }
@@ -1054,7 +1118,7 @@ function rowBatch(r, plan){
   if(isFinalModel(m)) return finalName(plan);
   const col = plan.cols.find(x=>x.m.key===r.st && x.c.id===r.r);
   if(!col) return plan.finCols.some(x=>x.m.key===r.st && x.c.id===r.r) ? finalName(plan) : null;
-  return plan.cols.filter(x=>x.amount===col.amount).map(x=>x.label).join('+');
+  return claimGroups(plan).find(g=>g.cols.indexOf(col)>=0).name;
 }
 /* 照時間排：階段（照請款順序，決賽最後）→ 輪次 → 輸入順序 */
 function staffSorted(plan){
@@ -1149,7 +1213,8 @@ function renderFull(){
   if(!plan.cols.length){ box.innerHTML = h+'<p class="muted">先在上面勾選要請款的階段。</p>'; return; }
   h += '<p class="muted" style="margin:0 0 6px">用上面勾選的階段、輪次和手動改過的格子產生：請款單（工作費、冠亞軍獎金）、各輪對局費明細、'
      + esc(plan.cols.filter(c=>!c.amount).map(c=>c.label).join('+'))+'（合併）'+(plan.cols.some(c=>c.amount)?'、'+esc(plan.cols.filter(c=>c.amount).map(c=>c.label).join('+')):'')+'、工作費、冠亞軍獎金、對局費-全年、扣繳憑單、彙總。'
-     + '<b>代扣稅款、補充保費只留空格</b>（金額照原始數字），要扣的在 Excel 裡填。下面的表手填，存雲端、全部電腦共用（'+esc(YEAR)+' 年這個比賽一份）。</p>';
+     + '代扣稅款、補充保費會自動算（Excel 裡是公式，也可以直接改）。下面的表手填，存雲端、全部電腦共用（'+esc(YEAR)+' 年這個比賽一份）。</p>';
+  h += claimInner(plan);
   // 冠亞軍獎金
   h += '<h3>冠亞軍獎金</h3><table class="staff"><tr><th>名次</th><th>姓名</th><th>內容摘要</th><th>金額</th><th></th></tr>';
   prizeOf(plan).forEach(x=>{
@@ -1543,31 +1608,48 @@ async function downloadFull(opt){
   })();
   // 8. 其他工作費請款單（倒過來：16+8+4強、前幾輪…）
   pb.slice(0, -1).reverse().concat(formBatches.slice(pb.length)).forEach(writeWorkForm);
-  // 9. 冠亞軍獎金（代扣稅款留空手填，淨額＝金額－代扣稅款）
+  // 9. 冠亞軍獎金（超過 20,000 扣 10%，非居住者留空手填；淨額＝金額－代扣稅款）
+  const prizeTax = x => !isNonRes(x.n) && feeNum(x.a)>TAXR.prizeOver ? roundPct(feeNum(x.a), TAXR.prizeRate) : 0;
   const pz = (()=>{
     const cols = [{g:'姓  名', w:13, t:'name'}, {g:'內容摘要', w:14, t:'text'}, {g:'金  額', w:14, t:'num'}, {g:'代扣稅款', w:14, t:'num'}, {g:'淨  額', w:14, t:'num'}];
     const list = prize.length ? prize : [];
-    const rows = list.map(x=>({key:x.n, vals:[x.n, x.l, x.a==='' ? '' : feeVal(x.a), '', rr=>({formula:'N('+colLetter(4)+rr+')-N('+colLetter(5)+rr+')', result:feeNum(x.a)})]}));
+    const rows = list.map(x=>({key:x.n, vals:[x.n, x.l, x.a==='' ? '' : feeVal(x.a),
+      isNonRes(x.n) ? '' : rr=>({formula:'IF(N('+colLetter(4)+rr+')>'+TAXR.prizeOver+',ROUND('+colLetter(4)+rr+'*'+TAXR.prizeRate+',0),"")', result:prizeTax(x)||''}),
+      rr=>({formula:'N('+colLetter(4)+rr+')-N('+colLetter(5)+rr+')', result:feeNum(x.a)-prizeTax(x)})]}));
     return rank(writeTable(wb, used, '冠亞軍獎金', {titles:[org, title, '冠亞軍獎金'], cols, rows, minRows:2, tot:{label:1, text:'合計', cols:{2:'sum', 3:'sum', 4:'sum'}}, rowH:26}), 3);
   })();
   // 10. 對局費-全年（16強+8強+4強、合計 各有 給付金額／代扣稅款／補充保費）
   const yRows = people.filter(n=>detCols.some(c=>feeNum(feeOf(n, c))) || amtCols.some(c=>feeNum(feeOf(n, c))));
   const yr = (()=>{
-    const nd = detCols.length, hasA = amtCols.length>0;
-    const cols = [{g:'', h:'序', w:5, t:'seq'}, {g:'', h:'棋士姓名', w:11, t:'name'}]
-      .concat(detCols.map(c=>({g:c.label, h:'給付金額', w:10, t:'num'})))
-      .concat(hasA ? [{g:amtCols.map(c=>c.label).join('+'), h:'給付金額', span:3, w:10, t:'num'}, {h:'代扣稅款', w:9, t:'num'}, {h:'補充保費', w:9, t:'num'}] : [])
-      .concat([{g:'合　計', h:'給付金額', span:3, w:11, t:'num'}, {h:'代扣稅款', w:9, t:'num'}, {h:'補充保費', w:9, t:'num'}]);
-    const cA = 2+nd, cT = 2+nd+(hasA ? 3 : 0);
+    // 照每次請款分組：前幾輪逐輪一欄、16+8+4強合成一欄；這次有扣款（或有 16+8+4強）才加「代扣稅款／補充保費」兩欄
+    const cols = [{g:'', h:'序', w:5, t:'seq'}, {g:'', h:'棋士姓名', w:11, t:'name'}], gen = [], allPay = [], taxI = [], nhiI = [];
+    const ref = (i, rr) => colLetter(2+i)+rr, blank0 = v => v ? v : '';
+    claimGroups(plan).forEach((g, k)=>{
+      const det = g.cols.filter(c=>!c.amount), amt = g.cols.filter(c=>c.amount), pay = [];
+      const ded = amt.length>0 || yRows.some(n=>{ const d = feeDed(n, groupSum(plan, g, n)); return d.tax || d.nhi; });
+      const pure = amt.length>0 && !det.length;
+      det.forEach(c=>{ pay.push(cols.length); cols.push({g:c.label, h:'給付金額', w:10, t:'num'}); gen.push(n=>{ const v = feeOf(n, c); return feeNum(v) ? v : ''; }); });
+      if(amt.length){ pay.push(cols.length); cols.push({g:amt.map(c=>c.label).join('+'), h:'給付金額', span: pure ? 3 : 1, w:10, t:'num'}); gen.push(n=>{ const v = sumFees(n, amt); return feeNum(v) ? v : ''; }); }
+      if(ded){
+        const sumOf = rr => 'SUM('+pay.map(i=>ref(i, rr)).join(',')+')';
+        const cell = (n, kind) => rr => {
+          const X = sumOf(rr), non = isNonRes(n), f = (min, r) => 'IF('+X+(min ? '>='+min : '>0')+',ROUND('+X+'*'+r+',0),"")';
+          if(non && kind==='nhi') return '';
+          return {formula: kind==='nhi' ? f(TAXR.nhiMin, TAXR.nhiRate) : non ? f(0, TAXR.nonRate) : f(TAXR.feeMin, TAXR.feeRate), result: blank0(feeDed(n, groupSum(plan, g, n))[kind])};
+        };
+        taxI.push(cols.length); cols.push(pure ? {h:'代扣稅款', w:9, t:'num'} : {g:'第'+(k+1)+'次請款扣款', h:'代扣稅款', span:2, w:9, t:'num'}); gen.push(n=>cell(n, 'tax'));
+        nhiI.push(cols.length); cols.push({h:'補充保費', w:9, t:'num'}); gen.push(n=>cell(n, 'nhi'));
+      }
+      allPay.push(...pay);
+    });
+    const cT = cols.length;
+    cols.push({g:'合　計', h:'給付金額', span:3, w:11, t:'num'}, {h:'代扣稅款', w:9, t:'num'}, {h:'補充保費', w:9, t:'num'});
     const rows = yRows.map((n, k)=>{
-      const dv = detCols.map(c=>{ const v = feeOf(n, c); return feeNum(v) ? v : ''; });
-      const av = hasA ? sumFees(n, amtCols) : '';
-      const pays = dv.map((v, i)=>colLetter(4+i)).concat(hasA ? [colLetter(4+nd)] : []);
-      const total = dv.reduce((a, v)=>a+feeNum(v), 0) + feeNum(av);
-      return {key:n, vals:[k+1, n].concat(dv).concat(hasA ? [feeNum(av) ? av : '', '', ''] : [])
-        .concat([rr=>({formula:'SUM('+pays.map(L=>L+rr).join(',')+')', result:total}),
-                 hasA ? rr=>({formula:colLetter(2+cA+1)+rr, result:0}) : '',
-                 hasA ? rr=>({formula:colLetter(2+cA+2)+rr, result:0}) : ''])};
+      const ds = claimGroups(plan).map(g=>feeDed(n, groupSum(plan, g, n))), add = f => ds.reduce((t, d)=>t+d[f], 0);
+      const sumIf = (idx, res) => idx.length ? rr=>{ const X = 'SUM('+idx.map(i=>ref(i, rr)).join(',')+')'; return {formula:'IF('+X+'=0,"",'+X+')', result:blank0(res)}; } : '';
+      return {key:n, vals:[k+1, n].concat(gen.map(f=>f(n))).concat([
+        rr=>({formula:'SUM('+allPay.map(i=>ref(i, rr)).join(',')+')', result:claimGroups(plan).reduce((t, g)=>t+groupSum(plan, g, n), 0)}),
+        sumIf(taxI, add('tax')), sumIf(nhiI, add('nhi'))])};
     });
     const tot = {label:1, text:'合計', cols:{}}; for(let i=2; i<cols.length; i++) tot.cols[i] = 'sum';
     const t = rank(writeTable(wb, used, '對局費-全年', {titles:[org, YEAR+title+'對局費'], cols, rows, tot, rowH:19, landscape:false}), 4);
@@ -1584,24 +1666,30 @@ async function downloadFull(opt){
     const yRef = (n, i) => { const rr = yr.rowOf(n); return rr ? {formula: yr.ref(i, rr), result: yr.val(rr, i)} : ''; };
     const wRef = n => { const rr = wr.rowOf(n); return rr ? {formula: wr.ref(wr.totCol, rr), result: wr.val(rr, wr.totCol)} : ''; };
     const pRow = n => pz.rowOf(n);
+    // 工作費每張請款單單獨看，滿 90,500 才扣（加在同一格）
+    const wTax = n => wbList.reduce((t, b)=>{ const a = b ? workOf(n, b) : 0; return t + (a>=TAXR.feeMin ? roundPct(a, TAXR.feeRate) : 0); }, 0);
+    const taxOf = n => { const y = yRef(n, yr.cT+1), w = wTax(n); return !w ? y : (y ? {formula:'SUM('+y.formula+','+w+')', result:valOf(y)+w} : w); };
     const rows = [];
     yRows.concat(staffOnly).forEach(n=>{
       const y = yRef(n, yr.cT), w = wRef(n);
-      rows.push({key:n, vals:[rows.length+1, n, y, w, yRef(n, yr.cT+1), yRef(n, yr.cT+2),
-        rr=>({formula:'SUM('+L(2)+rr+','+L(3)+rr+')', result:valOf(y)+valOf(w)}), rr=>({formula:L(4)+rr, result:0}), rr=>({formula:L(5)+rr, result:0}), '', '']});
+      rows.push({key:n, vals:[rows.length+1, n, y, w, taxOf(n), yRef(n, yr.cT+2),
+        rr=>({formula:'SUM('+L(2)+rr+','+L(3)+rr+')', result:valOf(y)+valOf(w)}), rr=>({formula:L(4)+rr, result:valOf(taxOf(n))}), rr=>({formula:L(5)+rr, result:valOf(yRef(n, yr.cT+2))}), '', '']});
     });
     prize.forEach(x=>{
       const pr = pRow(x.n);
-      rows.push({key:'獎金|'+x.n, vals:[rows.length+1, x.n, '', '', '', '', '', '', '', x.a==='' ? '' : feeVal(x.a), pr ? {formula: pz.ref(3, pr), result:0} : '']});
+      rows.push({key:'獎金|'+x.n, vals:[rows.length+1, x.n, '', '', '', '', '', '', '', x.a==='' ? '' : feeVal(x.a), pr ? {formula: pz.ref(3, pr), result:prizeTax(x)} : '']});
     });
     const tot = {label:1, text:'合計', cols:{}}; for(let i=2; i<cols.length; i++) tot.cols[i] = 'sum';
     const t = rank(writeTable(wb, used, '扣繳憑單', {titles:[org, YEAR+title], cols, rows, tot, fmt:NUMF_DASH, rowH:19, landscape:false}), 1);
-    // 減：非居住者所得（手填）→ 兼職所得
+    // 減：非居住者所得（名單裡的人自動帶，沒有就空白手填）→ 兼職所得
+    const nonR = yRows.concat(staffOnly).filter(isNonRes).map(n=>t.rowOf(n));
     const ws = t.ws, r1 = t.RT+1, r2 = t.RT+2;
     [[r1, '減：非居住者所得'], [r2, '兼職所得']].forEach(([rr, s])=>{ ws.mergeCells(rr, 2+2, rr, 2+5); const x = ws.getCell(rr, 2+2); x.value = s; x.font = XS.font(11, true); x.alignment = {horizontal:'right', vertical:'middle'}; ws.getRow(rr).height = 22; });
     [6, 7, 8].forEach(i=>{
       const a = ws.getCell(r1, 2+i); a.numFmt = NUMF_DASH; a.font = XS.font(11); a.alignment = XS.center; a.border = {bottom:XS.thin};
-      let s = 0; for(let rr=t.R0; rr<=t.RL; rr++) s += t.val(rr, i);
+      const ns = nonR.reduce((x, rr)=>x+t.val(rr, i), 0);
+      if(nonR.length) a.value = {formula:'SUM('+nonR.map(rr=>L(i)+rr).join(',')+')', result:ns};
+      let s = -ns; for(let rr=t.R0; rr<=t.RL; rr++) s += t.val(rr, i);
       const b = ws.getCell(r2, 2+i); b.value = {formula: L(i)+t.RT+'-'+L(i)+r1, result: s};
       b.numFmt = NUMF_DASH; b.font = XS.font(11, true); b.alignment = XS.center; b.border = {bottom:XS.dbl};
     });
