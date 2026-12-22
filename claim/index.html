@@ -89,7 +89,7 @@
     </div>
     <div id="stages"></div>
     <div class="row">
-      <button class="primary" onclick="downloadExcel()">⬇ 下載請款單 Excel</button>
+      <button class="primary" onclick="downloadExcel()">⬇ 下載請款單 Excel</button><span class="muted">下載時會自動記下這次請了哪幾輪</span>
       <span id="dlMsg" class="muted"></span>
     </div>
     <div id="fullCard" class="card" style="margin-top:18px"></div>
@@ -918,7 +918,7 @@ function writeSheet(wb, model, usedNames){
   ws.pageSetup.printTitlesRow = H1+':'+H2;   // 跨頁時每頁都印表頭
 }
 /* 「下載請款單 Excel」（使用者 2026-12-04）：跟整份報帳同一套格式，只留 請款單-冠亞軍獎金（有勾決賽才出）、各輪對局費明細、16強+8強+4強 */
-async function downloadExcel(){ return downloadFull({claim:true}); }
+async function downloadExcel(){ const wb = await downloadFull({claim:true}); if(wb) recordClaim(); return wb; }
 async function downloadExcelOld(){
   const keys = stageKeysOfPreset().filter(k=>stLocal(k).on && MODELS[k] && !MODELS[k].err && MODELS[k].sel.length && !isFinalModel(MODELS[k]));
   if(!keys.length){ toast('先勾選階段和輪次（決賽沒有對局費，不出這張）'); return; }
@@ -1047,12 +1047,16 @@ function feeDed(n, sum){
   if(isNonRes(n)) return {tax:roundPct(sum, TAXR.nonRate), nhi:0};
   return {tax: sum>=TAXR.feeMin ? roundPct(sum, TAXR.feeRate) : 0, nhi: sum>=TAXR.nhiMin ? roundPct(sum, TAXR.nhiRate) : 0};
 }
-/* 哪幾輪是同一次請款：存 staff[..].claim["階段key|輪次id"] = 組別；沒設過的照預設（前幾輪一次、16強+8強+4強 一次） */
+/* 請款紀錄（使用者 2026-12-22：大家都是同一個範圍一起請，照上面勾的階段記錄就好，不要自己分第幾次）：
+   按「下載請款單」就把這次勾的輪次記成一次請款，存 staff[..].log = [{id, date, rounds:[{k:'階段key|輪次id', l:名稱}]}]。
+   扣款照紀錄分開算；還沒請過的輪次先照預設（前幾輪一次、16強+8強+4強 一次） */
+const colKey = x => x.m.key+'|'+x.c.id;
+function claimLog(){ const d = staffData(); return d.log = d.log || []; }
 function claimGroups(plan){
-  const c = staffData().claim || {}, g = [];
+  const at = {}, g = []; claimLog().forEach(r=>r.rounds.forEach(x=>{ at[x.k] = r; }));
   plan.cols.forEach(x=>{
-    const id = c[x.m.key+'|'+x.c.id] || (x.amount ? 'amt' : 'det');
-    let q = g.find(y=>y.id===id); if(!q) g.push(q = {id, cols:[]});
+    const rec = at[colKey(x)] || null, id = rec ? rec.id : (x.amount ? 'amt' : 'det');
+    let q = g.find(y=>y.id===id); if(!q) g.push(q = {id, rec, cols:[]});
     q.cols.push(x);
   });
   const used = new Set();
@@ -1060,30 +1064,33 @@ function claimGroups(plan){
   return g;
 }
 function groupSum(plan, g, n){ return g.cols.reduce((t, col)=>{ const x = planCell(plan, n, col); return t + (x ? feeNum(x.fee) : 0); }, 0); }
-function setClaim(i, v){
-  const plan = fullPlan(), x = plan.cols[i]; if(!x) return;
-  const d = staffData(); d.claim = d.claim || {};
-  // 先把畫面上其他輪次的分組也記下來，免得之後換了勾選又跑回預設
-  claimGroups(plan).forEach(g=>g.cols.forEach(y=>{ d.claim[y.m.key+'|'+y.c.id] = g.id; }));
-  d.claim[x.m.key+'|'+x.c.id] = v==='new' ? 'c'+Date.now() : v;
+function recordClaim(){
+  const cols = fullPlan().cols.filter(x=>x.c.nGames>0); if(!cols.length) return;   // 還沒打的輪次不記
+  const log = claimLog(), done = new Set(log.flatMap(r=>r.rounds.map(x=>x.k)));
+  let add = cols.filter(x=>!done.has(colKey(x)));
+  const old = cols.filter(x=>done.has(colKey(x)));
+  if(!add.length) return;   // 都請過了（重印）→ 不動紀錄
+  if(old.length && !confirm('之前已經請過：'+old.map(x=>x.label).join('、')+'\n這次新增：'+add.map(x=>x.label).join('、')+'\n\n按「確定」：這次只記新增的輪次，之前的紀錄不變。\n按「取消」：之前記錯了，把這些全部改記成同一次請款。')){
+    const k = new Set(old.map(colKey)); log.forEach(r=>{ r.rounds = r.rounds.filter(x=>!k.has(x.k)); }); add = cols;
+  }
+  const t = new Date();
+  log.push({id:'c'+t.getTime(), date:t.getFullYear()+'/'+(t.getMonth()+1)+'/'+t.getDate(), rounds:add.map(x=>({k:colKey(x), l:x.label}))});
+  staffData().log = log.filter(r=>r.rounds.length);
   saveSettings(); refreshStaff();
+  toast('已記錄這次請款：'+add.map(x=>x.label).join('+'));
 }
-function claimChecked(){
-  const plan = fullPlan(); if(!plan.cols.length) return;
-  const d = staffData(); d.claim = d.claim || {}; const id = 'c'+Date.now();
-  plan.cols.forEach(y=>{ d.claim[y.m.key+'|'+y.c.id] = id; });
-  saveSettings(); refreshStaff();
+function delClaim(id){
+  const r = claimLog().find(x=>x.id===id); if(!r || !confirm('刪掉這筆請款紀錄？\n'+r.date+'　'+r.rounds.map(x=>x.l).join('+')+'\n（只刪紀錄，不影響對局費和已下載的檔案）')) return;
+  staffData().log = claimLog().filter(x=>x!==r); saveSettings(); refreshStaff();
 }
-function claimReset(){ delete staffData().claim; saveSettings(); refreshStaff(); }
+const shortName = b => { const p = String(b).split('+'); return p.length>2 ? p[0]+'~'+p[p.length-1] : b; };
 function claimInner(plan){
-  const gs = claimGroups(plan);
-  let h = '<h3>每次請款的範圍與扣款</h3><p class="muted" style="margin:0 0 4px">同一次請款的輪次，每位棋士加起來滿 '+fmt(TAXR.nhiMin)+' 扣補充保費 2.11%、滿 '+fmt(TAXR.feeMin)+' 扣稅 5%；不同次請款不累加。</p>';
-  h += '<div class="row" style="flex-wrap:wrap;gap:6px 14px">'+plan.cols.map((x, i)=>{
-    const cur = gs.findIndex(g=>g.cols.indexOf(x)>=0);
-    return '<label>'+esc(x.label)+' <select onchange="setClaim('+i+',this.value)">'+gs.map((g, k)=>'<option value="'+esc(g.id)+'"'+(k===cur?' selected':'')+'>第'+(k+1)+'次</option>').join('')+'<option value="new">＋另一次</option></select></label>';
-  }).join('')+'</div>';
-  h += '<p style="margin:6px 0"><button onclick="claimChecked()">把目前勾選的輪次全部記成同一次請款</button>'+(staffData().claim ? '　<button class="linkbtn" onclick="claimReset()">恢復預設分組</button>' : '')+'</p>';
-  h += '<table class="staff"><tr><th>請款</th><th>輪次</th><th>對局費</th><th>代扣稅款</th><th>補充保費</th><th>被扣的人（這次合計 → 扣款）</th></tr>';
+  const gs = claimGroups(plan), no = gs.filter(g=>!g.rec), seen = new Set(plan.cols.map(colKey));
+  let h = '<h3>之前的請款紀錄與扣款</h3><p class="muted" style="margin:0 0 4px">每次按「下載請款單 Excel」會自動把當時勾的輪次記成一次請款。同一次裡每位棋士加起來滿 '+fmt(TAXR.nhiMin)+' 扣補充保費 2.11%、滿 '+fmt(TAXR.feeMin)+' 扣稅 5%；不同次不累加。</p>';
+  if(no.length) h += '<p style="margin:0 0 4px;color:#c55a11">⚠ '+esc(no.map(g=>g.name).join('；'))+' 還沒有請款紀錄，扣款先照預設估算。</p>';
+  const miss = claimLog().flatMap(r=>r.rounds.filter(x=>!seen.has(x.k)).map(x=>x.l));
+  if(miss.length) h += '<p style="margin:0 0 4px;color:#c55a11">⚠ 之前請過、但上面現在沒勾：'+esc(miss.join('、'))+'（總表不會算進去）。</p>';
+  h += '<table class="staff"><tr><th>請款日</th><th>輪次</th><th>對局費</th><th>代扣稅款</th><th>補充保費</th><th>被扣的人（這次合計 → 扣款）</th><th></th></tr>';
   gs.forEach((g, k)=>{
     let sum = 0, tax = 0, nhi = 0; const who = [];
     plan.order.forEach(n=>{
@@ -1091,7 +1098,7 @@ function claimInner(plan){
       if(d.tax||d.nhi) who.push(esc(n)+(isNonRes(n)?'（非居住者）':'')+' '+fmt(a)+' → '+[d.tax?'稅 '+fmt(d.tax):'', d.nhi?'保費 '+fmt(d.nhi):''].filter(Boolean).join('、')
         +(isNonRes(n) && a>TAXR.nonMax ? ' <b style="color:#c55a11">⚠ 超過 '+fmt(TAXR.nonMax)+'，稅率可能不是 6%，請會計確認</b>' : ''));
     });
-    h += '<tr><td>第'+(k+1)+'次</td><td>'+esc(g.name)+'</td><td style="text-align:right">'+fmt(sum)+'</td><td style="text-align:right">'+fmt(tax)+'</td><td style="text-align:right">'+fmt(nhi)+'</td><td>'+(who.join('<br>') || '<span class="muted">沒有人滿門檻</span>')+'</td></tr>';
+    h += '<tr><td>'+(g.rec ? esc(g.rec.date) : '<span class="muted">沒有紀錄</span>')+'</td><td>'+esc(g.name)+'</td><td style="text-align:right">'+fmt(sum)+'</td><td style="text-align:right">'+fmt(tax)+'</td><td style="text-align:right">'+fmt(nhi)+'</td><td>'+(who.join('<br>') || '<span class="muted">沒有人滿門檻</span>')+'</td><td>'+(g.rec ? '<button class="linkbtn" onclick="delClaim(\''+esc(g.rec.id)+'\')">刪除紀錄</button>' : '')+'</td></tr>';
   });
   h += '</table><p style="margin:6px 0 0"><label>非居住者（'+esc(YEAR)+' 年，用頓號分開） <input value="'+esc(nonResList().join('、'))+'" style="width:220px" onchange="editNonRes(this.value)"></label> <span class="muted">對局費扣 6%、不扣補充保費；獎金的稅留空格手填</span></p>';
   return h;
@@ -1380,7 +1387,7 @@ function writeTable(wb, used, name, o){
     hd(H2, cc, c.h);
     if(c.g!==undefined){ const sp = c.span||1; if(sp>1) ws.mergeCells(H1, cc, H1, cc+sp-1); hd(H1, cc, c.g); }
   });
-  const longH = two && o.cols.some(c=>c.h!=null && (c.span||1)===1 && String(c.g||'').length*2 > (c.w||10));   // 輪次名稱太長會折兩行（棋王賽 勝部2回／敗部1回）→ 加高
+  const longH = two && o.cols.some(c=>c.h!=null && (c.span||1)<=2 && String(c.g||'').length*2 > (c.w||10)*(c.span||1));   // 輪次名稱太長會折兩行（棋王賽 勝部2回／敗部1回）→ 加高
   ws.getRow(H1).height = two ? (longH ? 32 : 22) : 34; if(two) ws.getRow(H2).height = 22;
   const R0 = H2+1;
   const rows = o.rows.slice(), want = Math.max(o.minRows||1, rows.length + (o.pad||0));
@@ -1637,7 +1644,7 @@ async function downloadFull(opt){
           if(non && kind==='nhi') return '';
           return {formula: kind==='nhi' ? f(TAXR.nhiMin, TAXR.nhiRate) : non ? f(0, TAXR.nonRate) : f(TAXR.feeMin, TAXR.feeRate), result: blank0(feeDed(n, groupSum(plan, g, n))[kind])};
         };
-        taxI.push(cols.length); cols.push(pure ? {h:'代扣稅款', w:9, t:'num'} : {g:'第'+(k+1)+'次請款扣款', h:'代扣稅款', span:2, w:9, t:'num'}); gen.push(n=>cell(n, 'tax'));
+        taxI.push(cols.length); cols.push(pure ? {h:'代扣稅款', w:9, t:'num'} : {g:shortName(det.concat(amt).map(c=>c.label).join('+'))+' 扣款', h:'代扣稅款', span:2, w:9, t:'num'}); gen.push(n=>cell(n, 'tax'));
         nhiI.push(cols.length); cols.push({h:'補充保費', w:9, t:'num'}); gen.push(n=>cell(n, 'nhi'));
       }
       allPay.push(...pay);
