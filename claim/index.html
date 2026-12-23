@@ -49,6 +49,15 @@
   table.staff input{ border:1px solid transparent; padding:3px 4px; }
   table.staff input:hover, table.staff input:focus{ border-color:#8fa8d6; }
   table.staff input.n{ width:90px; text-align:right; }
+  #miscCard .qk{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+  #miscCard .qk button.on{ background:var(--soft); border-color:#8fa8d6; }
+  #miscCard .form{ display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; }
+  #miscCard .form label{ font-size:13px; color:var(--muted); display:flex; flex-direction:column; gap:3px; }
+  #miscCard .form input, #miscCard .form button{ font-size:16px; padding:6px 8px; font-family:inherit; }
+  #miscCard .form input, #miscCard .pay input{ border:1px solid var(--bd); border-radius:5px; }
+  #miscCard .form input{ min-width:0; }
+  #miscCard tr.un td{ background:#fffaf0; }
+  #miscCard textarea{ width:100%; height:110px; }
   .warn{ background:var(--warn); border:1px solid #f0c27b; border-radius:6px; padding:8px 12px; font-size:14px; margin-top:8px; }
   .warn ul{ margin:4px 0 0 18px; padding:0; }
   .ok{ color:#2e7d32; }
@@ -92,7 +101,8 @@
       <button class="primary" onclick="downloadExcel()">⬇ 下載請款單 Excel</button><span class="muted">下載時會自動記下這次請了哪幾輪</span>
       <span id="dlMsg" class="muted"></span>
     </div>
-    <div id="fullCard" class="card" style="margin-top:18px"></div>
+    <div id="miscCard" class="card" style="margin-top:18px"></div>
+    <div id="fullCard" class="card"></div>
   </main>
 </div>
 <div id="toast"></div>
@@ -708,6 +718,7 @@ function editRate(k, f, v){
 }
 
 function renderAll(onlyKey){
+  miscOpen();   // 換比賽／年份就換一份雜支
   if(!E) return;
   const keys = stageKeysOfPreset();
   $('#stagePick').innerHTML = keys.map(k=>{
@@ -1211,7 +1222,7 @@ function rocDate(iso, pad){
   return (Number(m[1])-1911)+'年'+f(m[2])+'月'+f(m[3])+'日';
 }
 /* 請款單上的日期：4/7、04.07 → 4月7日；其他照打的 */
-function dayText(s){ const m = /^\s*(?:\d{3,4}\s*[\/.\-]\s*)?(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*$/.exec(String(s||'')); return m ? Number(m[1])+'月'+Number(m[2])+'日' : String(s||''); }
+function dayText(s){ const z = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(s||'')); if(z) return Number(z[1])+'月'+Number(z[2])+'日'; const m = /^\s*(?:\d{3,4}\s*[\/.\-]\s*)?(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*$/.exec(String(s||'')); return m ? Number(m[1])+'月'+Number(m[2])+'日' : String(s||''); }
 
 function renderFull(){
   const box = $('#fullCard'); if(!box) return;
@@ -1219,7 +1230,7 @@ function renderFull(){
   let h = '<h2>整份報帳檔（照第十七屆海峰盃報帳本的格式）</h2>';
   if(!plan.cols.length){ box.innerHTML = h+'<p class="muted">先在上面勾選要請款的階段。</p>'; return; }
   h += '<p class="muted" style="margin:0 0 6px">用上面勾選的階段、輪次和手動改過的格子產生：請款單（工作費、冠亞軍獎金）、各輪對局費明細、'
-     + esc(plan.cols.filter(c=>!c.amount).map(c=>c.label).join('+'))+'（合併）'+(plan.cols.some(c=>c.amount)?'、'+esc(plan.cols.filter(c=>c.amount).map(c=>c.label).join('+')):'')+'、工作費、冠亞軍獎金、對局費-全年、扣繳憑單、彙總。'
+     + esc(plan.cols.filter(c=>!c.amount).map(c=>c.label).join('+'))+'（合併）'+(plan.cols.some(c=>c.amount)?'、'+esc(plan.cols.filter(c=>c.amount).map(c=>c.label).join('+')):'')+'、工作費、雜支、冠亞軍獎金、對局費-全年、扣繳憑單、彙總。'
      + '代扣稅款、補充保費會自動算（Excel 裡是公式，也可以直接改）。下面的表手填，存雲端、全部電腦共用（'+esc(YEAR)+' 年這個比賽一份）。</p>';
   h += claimInner(plan);
   // 冠亞軍獎金
@@ -1258,6 +1269,141 @@ function renderFull(){
   h += '</table><p class="muted" style="margin:4px 0 0">冠亞軍獎金請款單用「'+esc(finalName(plan))+'」那列的請款日期。</p>';
   h += '<div class="row" style="margin-top:12px"><button class="primary" onclick="downloadFull()">⬇ 下載整份報帳 Excel</button><span id="dlFullMsg" class="muted"></span></div>';
   box.innerHTML = h;
+}
+
+/* ============ 雜支（使用者 2026-12-23） ============
+   便當、點心、郵資…：每個比賽每年一份文件 claim/misc_{比賽id}_{年} = {items:{id:{d:'2025-04-16', t:摘要, a:金額, p:付款日, o:輸入順序}}}。
+   不放在 claim/settings：那份是整包覆蓋，手機跟電腦同時填會互相蓋掉；這裡一筆一筆寫、即時同步 */
+const MISC = {id:'', items:{}, ready:null, err:'', pending:false, unsub:null, all:false, paste:null};
+const MISC_DEF = ['午餐便當','參賽者點心','郵資','記譜餐點','計程車資','花籃'];
+function miscDocId(){ return 'misc_'+(LOCAL.preset||'')+'_'+YEAR; }
+function miscRef(){ return fb.db.collection('claim').doc(MISC.id); }
+function miscStop(){ if(MISC.unsub) MISC.unsub(); Object.assign(MISC, {id:'', items:{}, unsub:null, err:'', pending:false, all:false, paste:null}); }
+function miscOpen(){
+  const id = miscDocId(); if(!LOCAL.preset || MISC.id===id) return;
+  miscStop(); MISC.id = id; renderMisc();
+  MISC.ready = new Promise(ok=>{
+    MISC.unsub = miscRef().onSnapshot({includeMetadataChanges:true}, s=>{
+      if(MISC.id!==id) return;
+      if(!s.exists && s.metadata.fromCache) return;   // 離線時的空結果不算數
+      MISC.items = (s.exists && s.data().items) || {}; MISC.err = ''; MISC.pending = s.metadata.hasPendingWrites; renderMiscList(); ok();
+    }, e=>{ if(MISC.id!==id) return; MISC.err = e.code||e.message; renderMiscList(); ok(); });
+  });
+}
+async function miscWrite(items){
+  try{ await miscRef().set({items, updatedAt: firebase.firestore.FieldValue.serverTimestamp()}, {merge:true}); return true; }
+  catch(e){ alert('雜支沒有存到雲端：'+(e.code||e.message)); return false; }
+}
+const miscId = i => 'm'+Date.now().toString(36)+(i||0).toString(36)+Math.random().toString(36).slice(2,6);
+/* 輸出順序照範本：同一次付款排一起（付款日先後，未付款在最後），裡面照日期 */
+function miscSorted(){
+  return Object.entries(MISC.items).map(([id, x])=>Object.assign({id}, x))
+    .sort((a, b)=>(a.p||'9').localeCompare(b.p||'9') || String(a.d).localeCompare(String(b.d)) || (a.o||0)-(b.o||0));
+}
+const miscSum = l => l.reduce((t, x)=>t+feeNum(x.a), 0);
+function todayIso(){ const t = new Date(); return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0'); }
+function renderMisc(){
+  const box = $('#miscCard'); if(!box) return;
+  box.innerHTML = '<h2>雜支（便當、點心、郵資…）</h2>'
+    + '<div id="mcQk" class="qk"></div>'
+    + '<div class="form"><label>日期<input id="mcD" type="date" value="'+todayIso()+'"></label><label style="flex:1 1 180px;max-width:360px">摘要<input id="mcT" type="text" oninput="miscQk()" onkeydown="if(event.key===\'Enter\' && !event.isComposing) $(\'#mcA\').focus()"></label>'
+    + '<label>金額<input id="mcA" type="text" inputmode="numeric" style="width:110px" placeholder="按 Enter 加入" onkeydown="if(event.key===\'Enter\' && !event.isComposing) addMisc()"></label><button onclick="addMisc()">加一筆</button></div>'
+    + '<div id="mcErr" aria-live="polite" style="color:#c0392b;font-size:14px;min-height:20px"></div>'
+    + '<div id="mcList"></div>'
+    + '<details style="margin-top:10px"><summary style="cursor:pointer">從 Excel 貼上</summary><p class="muted" style="margin:6px 0">在 Excel 選「日期、摘要、金額」三欄（右邊有「114.01.20付」也可以一起選）複製，貼到下面。</p>'
+    + '<textarea id="mcP" oninput="miscPreview()"></textarea><div id="mcPv"></div></details>';
+  miscQk(); renderMiscList();
+}
+function miscQk(){
+  const el = $('#mcQk'); if(!el) return;
+  const n = {}; MISC_DEF.forEach((t, i)=>{ n[t] = 0.9-i/10; }); Object.values(MISC.items).forEach(x=>{ const t = String(x.t||'').replace(/\s*[（(].*$/, '').trim(); if(t) n[t] = (n[t]||0)+1; });   // 記譜餐點(某某) 算成「記譜餐點」
+  // 常用的排前面：預設項目＋這個比賽填過兩次以上的
+  const list = Object.keys(n).filter(t=>MISC_DEF.indexOf(t)>=0 || n[t]>=2).sort((a, b)=>n[b]-n[a]).slice(0, 10), cur = $('#mcT').value.trim();
+  el.innerHTML = list.map(t=>'<button type="button"'+(t===cur?' class="on"':'')+' data-t="'+esc(t)+'" onclick="$(\'#mcT\').value=this.dataset.t;miscQk();$(\'#mcA\').focus()">'+esc(t)+'</button>').join('');
+}
+function miscAmt(v){ const t = String(v).replace(/[,，\s$＄元]/g,''); return /^-?\d+(\.\d+)?$/.test(t) && Number(t)!==0 ? Math.round(Number(t)) : null; }
+async function addMisc(){
+  const d = $('#mcD').value, t = $('#mcT').value.trim(), a = miscAmt($('#mcA').value), er = $('#mcErr');
+  er.textContent = !d ? '請先選日期' : !t ? '請先填摘要，或點上面的常用項目' : a==null ? '金額要填數字' : '';
+  if(er.textContent){ $(!d ? '#mcD' : !t ? '#mcT' : '#mcA').focus(); return; }
+  if(MISC.err){ er.textContent = '雲端讀不到，先重新整理網頁再填'; return; }
+  $('#mcA').value = ''; $('#mcA').focus();
+  if(!await miscWrite({[miscId()]:{d, t, a, p:'', o:Date.now()}})) $('#mcA').value = a;
+}
+function editMisc(id, f, v){
+  v = String(v).trim();
+  if(f==='a'){ v = miscAmt(v); if(v==null){ toast('金額要填數字'); renderMiscList(); return; } }
+  if((f==='d' || f==='t') && !v){ toast('不能空白'); renderMiscList(); return; }
+  miscWrite({[id]:{[f]:v}});
+}
+function delMisc(id){
+  const x = MISC.items[id]; if(!x || !confirm('刪掉這筆雜支？\n'+dayText(x.d)+'　'+x.t+'　'+fmt(x.a))) return;
+  miscWrite({[id]: firebase.firestore.FieldValue.delete()});
+}
+async function payMisc(){
+  const p = $('#mcPay').value, l = miscSorted().filter(x=>!x.p);
+  if(!p){ toast('先選付款日'); return; }
+  if(!l.length || !confirm('把還沒付款的 '+l.length+' 筆（共 '+fmt(miscSum(l))+' 元）標成 '+rocDate(p, false)+' 付款？')) return;
+  const o = {}; l.forEach(x=>{ o[x.id] = {p}; }); await miscWrite(o);
+}
+function renderMiscList(){
+  const el = $('#mcList'); if(!el) return;
+  const act = document.activeElement, keep = act && el.contains(act) && act.dataset.k ? {k:act.dataset.k, v:act.value} : null, pay0 = $('#mcPay') ? $('#mcPay').value : '';
+  if(MISC.err){ el.innerHTML = '<p style="color:#c0392b">雜支讀不到（'+esc(MISC.err)+'），請重新整理網頁。</p>'; return; }
+  const all = miscSorted(), un = all.filter(x=>!x.p);
+  // 畫面上新的在前面，剛輸入的馬上看得到；Excel 照日期順序
+  const view = all.slice().sort((a, b)=>String(b.d).localeCompare(String(a.d)) || (b.o||0)-(a.o||0)), show = MISC.all ? view : view.slice(0, 15);
+  let h = '';
+  if(all.length){
+    h = '<div class="row" style="margin:4px 0 6px"><b>共 '+all.length+' 筆，合計 '+fmt(miscSum(all))+'</b><span>還沒付款 '+un.length+' 筆，'+(fmt(miscSum(un))||'0')+'</span>'+(MISC.pending ? '<span style="color:#c55a11">儲存中…</span>' : '<span class="muted">已存到雲端</span>')+'</div>';
+    h += '<div class="scroll"><table class="staff"><tr><th>日期</th><th>摘要</th><th>金額</th><th>付款日（空白＝還沒付）</th><th></th></tr>';
+    show.forEach(x=>{
+      const inp = (f, type, w, v) => '<input type="'+type+'" data-k="'+esc(x.id+'|'+f)+'"'+(f==='a'?' class="n" inputmode="numeric"':'')+' value="'+esc(v)+'" style="width:'+w+'px" onchange="editMisc(\''+esc(x.id)+'\',\''+f+'\',this.value)">';
+      h += '<tr'+(x.p?'':' class="un"')+'><td>'+inp('d','date',135,x.d||'')+'</td><td>'+inp('t','text',220,x.t||'')+'</td><td>'+inp('a','text',80,fmt(x.a))+'</td><td>'+inp('p','date',135,x.p||'')+'</td><td><button class="linkbtn" onclick="delMisc(\''+esc(x.id)+'\')">刪除</button></td></tr>';
+    });
+    h += '</table></div>';
+    if(view.length>15) h += '<p style="margin:4px 0"><button class="linkbtn" onclick="MISC.all=!MISC.all;renderMiscList()">'+(MISC.all ? '只看最近 15 筆' : '顯示全部 '+view.length+' 筆')+'</button></p>';
+    if(un.length) h += '<div class="row pay" style="margin-top:8px"><label>付款日 <input id="mcPay" type="date" value="'+esc(pay0)+'"></label><button onclick="payMisc()">把還沒付的 '+un.length+' 筆全部標成已付</button></div>';
+  } else h = '<p class="muted" style="margin:4px 0">這個比賽（'+esc(YEAR)+' 年）還沒有雜支。</p>';
+  el.innerHTML = h; miscQk();
+  if(keep){ const k = [...el.querySelectorAll('[data-k]')].find(x=>x.dataset.k===keep.k); if(k){ if(document.activeElement!==k) k.focus(); if(k.value!==keep.v) k.value = keep.v; } }
+}
+/* 從 Excel 貼上：日期／摘要／金額；同一列有「114.01.20付」→ 上面還沒標付款的都算這次付的（範本只寫在每批最後一列） */
+function miscDate(v){
+  const m = /^\s*(?:(\d{2,4})\s*[\/.\-年]\s*)?(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})\s*日?\s*$/.exec(String(v||'')); if(!m) return '';
+  let y = m[1] ? Number(m[1]) : YEAR; if(y<1000) y += 1911;
+  const t = new Date(y, m[2]-1, m[3]); if(t.getMonth()!==m[2]-1 || t.getDate()!==Number(m[3])) return '';
+  return y+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');
+}
+function parseMisc(txt){
+  const rows = [], bad = [];
+  String(txt).split(/\r?\n/).forEach(line=>{
+    if(!line.trim()) return;
+    let c = line.split('\t').map(x=>x.trim().replace(/^"|"$/g,''));
+    if(c.length<3){ const m = /^(\S+)\s+(.+?)\s+([\d,]+)(?:\s+(.*))?$/.exec(line.trim()); if(m) c = [m[1], m[2], m[3], m[4]||'']; }
+    const i = c.findIndex(x=>miscDate(x)), d = i<0 ? '' : miscDate(c[i]), t = i<0 ? '' : (c[i+1]||''), a = i<0 ? null : miscAmt(c[i+2]||'');
+    if(d && t && a!=null) rows.push({d, t, a, p:''});
+    else if(!/^\s*(日\s*期|合\s*計)/.test(c.find(x=>x)||'')) bad.push(c.filter(x=>x).join(' '));
+    const pm = /(\d{2,4})\s*[.\/年]\s*(\d{1,2})\s*[.\/月]\s*(\d{1,2})\s*日?\s*付/.exec(c.slice(Math.max(0, i+3)).join(' '));
+    const pd = pm ? miscDate(pm[1]+'/'+pm[2]+'/'+pm[3]) : ''; if(pd) rows.forEach(r=>{ if(!r.p) r.p = pd; });
+  });
+  return {rows, bad};
+}
+function miscPreview(){
+  const el = $('#mcPv'), txt = $('#mcP').value; MISC.paste = null;
+  if(!txt.trim()){ el.innerHTML = ''; return; }
+  const {rows, bad} = parseMisc(txt), un = rows.filter(r=>!r.p), had = new Set(Object.values(MISC.items).map(x=>x.d+'|'+x.t+'|'+x.a)), dup = rows.filter(r=>had.has(r.d+'|'+r.t+'|'+r.a));
+  let h = '<p style="margin:6px 0"><b>讀到 '+rows.length+' 筆，合計 '+(fmt(miscSum(rows))||'0')+'</b>'+(rows.length ? '（'+esc(dayText(rows[0].d))+'～'+esc(dayText(rows[rows.length-1].d))+'，已付款 '+(rows.length-un.length)+' 筆、還沒付 '+un.length+' 筆）' : '')+'</p>';
+  if(bad.length) h += '<p style="color:#c55a11;margin:6px 0">這 '+bad.length+' 行沒讀進去：'+esc(bad.slice(0,8).join('；'))+(bad.length>8?'…':'')+'</p>';
+  if(dup.length) h += '<p style="color:#c55a11;margin:6px 0">⚠ 有 '+dup.length+' 筆跟已經填的完全一樣（日期、摘要、金額），小心重複貼。</p>';
+  if(rows.length){ MISC.paste = rows; h += '<button onclick="miscImport()">加入這 '+rows.length+' 筆</button>'; }
+  el.innerHTML = h;
+}
+async function miscImport(){
+  const l = MISC.paste; if(!l || MISC.err) return; MISC.paste = null;
+  const o = {}, t = Date.now(); l.forEach((r, i)=>{ o[miscId(i)] = Object.assign({o:t+i}, r); });
+  $('#mcPv').innerHTML = '<p class="muted">存檔中…</p>';
+  if(await miscWrite(o)){ $('#mcP').value = ''; $('#mcPv').innerHTML = '<p class="ok">已加入 '+l.length+' 筆</p>'; } else { MISC.paste = l; miscPreview(); }
 }
 
 /* ---- Excel 共用 ---- */
@@ -1508,6 +1654,7 @@ async function downloadFull(opt){
   const plan = fullPlan();
   const finalOn = plan.final ? !!stLocal(plan.final.key).on : plan.finCols.length>0;
   if(!plan.cols.length && !(opt.claim && finalOn)){ toast('先勾選階段和輪次'); return; }
+  if(!opt.claim){ await MISC.ready; if(MISC.err && !confirm('雜支讀不到，下載的檔案會少掉雜支。還是要下載嗎？')) return; }
   const wb = new ExcelJS.Workbook(), used = new Set();
   wb.calcProperties.fullCalcOnLoad = true;   // 開檔時重算（手填稅款後公式會跟著變）
   const h0 = plan.main ? headsOf(plan.main) : {org:ORG_OPTIONS[0], title:''};
@@ -1707,6 +1854,18 @@ async function downloadFull(opt){
     rank(writeForm(wb, used, '請款單-冠亞軍獎金', org, actOf(fb), rq(fb), '項目',
       prize.map(x=>({d:x.l, n:x.n, c:x.c, a:x.a, note:'代扣繳'}))), 2);
   }
+  // 雜支（格式照範本：每次付款最後一列寫小計和付款日）
+  const misc = miscSorted(), miscT = !misc.length ? null : (()=>{
+    const cols = [{g:'日  期', w:11, t:'text'}, {g:'摘        要', w:36, t:'text', left:true}, {g:'金  額', w:12, t:'num'}, {g:'付款小計', w:12, t:'num'}, {g:'付款日', w:14, t:'text'}];
+    let len = 0, sub = 0;
+    const rows = misc.map((x, k)=>{
+      len++; sub += feeNum(x.a);
+      const last = k===misc.length-1 || (misc[k+1].p||'')!==(x.p||''), n = len, t = sub; if(last){ len = 0; sub = 0; }
+      const pm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(x.p||'');
+      return {key:x.id, sep:last, vals:[dayText(x.d), x.t, feeNum(x.a), last ? rr=>SUMF('D', rr-n+1, rr, t) : '', last ? (pm ? (pm[1]-1911)+'.'+pm[2]+'.'+pm[3]+'付' : '未付款') : '']};
+    });
+    return rank(writeTable(wb, used, '雜支', {titles:[org, title+'賽務費用'], cols, rows, tot:{label:1, text:'合計', cols:{2:'sum'}}, rowH:19, landscape:false}), 53);
+  })();
   // 14. 彙總
   {
     const ws = rank(addWs(wb, used, '彙總', false), 0), C0 = 2;
@@ -1725,7 +1884,7 @@ async function downloadFull(opt){
       ['獎    金', {formula: pz.ref(2, pz.RT), result: pzV}, ''],
       ['對局費', {formula: yr.ref(yr.cT, yr.RT), result: yV}, ''],
       ['工作費', {formula: wr.ref(wr.totCol, wr.RT), result: wV}, ''],
-      ['雜支', '', '（手填）'],
+      miscT ? ['雜支', {formula: miscT.ref(2, miscT.RT), result: miscSum(misc)}, misc.some(x=>!x.p) ? '還有 '+fmt(miscSum(misc.filter(x=>!x.p)))+' 未付款' : ''] : ['雜支', '', '（手填）'],
       ['分攤人事費用', '', '（手填）']
     ];
     lines.forEach((l, i)=>{ const r = head+1+i; const a = ws.getCell(r, C0); a.value = l[0]; a.font = XS.font(12); a.alignment = XS.center;
@@ -1733,7 +1892,7 @@ async function downloadFull(opt){
       const c = ws.getCell(r, C0+2); c.value = l[2]; c.font = XS.font(11); ws.getRow(r).height = 22; });
     const rt = head+1+lines.length;
     const a = ws.getCell(rt, C0); a.value = '合  計'; a.font = XS.font(12, true); a.alignment = XS.center;
-    const b = ws.getCell(rt, C0+1); b.value = SUMF(colLetter(C0+1), head+1, rt-1, pzV+yV+wV); b.numFmt = NUMF; b.font = XS.font(11, true); b.alignment = XS.center;
+    const b = ws.getCell(rt, C0+1); b.value = SUMF(colLetter(C0+1), head+1, rt-1, pzV+yV+wV+miscSum(misc)); b.numFmt = NUMF; b.font = XS.font(11, true); b.alignment = XS.center;
     ws.getRow(rt).height = 24;
     boxBorders(ws, head, rt, C0, C0+2, head, rt);
   }
@@ -1766,7 +1925,7 @@ async function downloadFull(opt){
   const app = firebase.initializeApp(firebaseConfig, 'haifong-claim');
   fb = {auth: app.auth(), db: app.firestore()};
   fb.auth.onAuthStateChanged(async u=>{
-    if(!u){ $('#appView').style.display='none'; $('#loginView').style.display=''; return; }
+    if(!u){ miscStop(); $('#appView').style.display='none'; $('#loginView').style.display=''; return; }
     $('#loginView').style.display='none'; $('#appView').style.display='';
     try{
       setStatus('載入中…');
