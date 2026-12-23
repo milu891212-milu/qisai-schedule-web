@@ -1880,11 +1880,14 @@ async function downloadFull(opt){
     ['摘    要','金  額','備   註'].forEach((t, i)=>{ const x = ws.getCell(head, C0+i); x.value = t; x.font = XS.font(12, true); x.alignment = XS.center; });
     const tv = (t, i) => { let s = 0; for(let rr=t.R0; rr<=t.RL; rr++) s += t.val(rr, i); return s; };
     const pzV = tv(pz, 2), yV = tv(yr, yr.cT), wV = tv(wr, wr.totCol);
+    // 單位負擔的補充保費（使用者 2026-12-23「要加」）：照範本＝（對局費＋工作費）總額 ×2.11%，不看每人門檻、獎金不算
+    const empV = roundPct(yV+wV, TAXR.nhiRate), mc = colLetter(C0+1);
     const lines = [
       ['獎    金', {formula: pz.ref(2, pz.RT), result: pzV}, ''],
       ['對局費', {formula: yr.ref(yr.cT, yr.RT), result: yV}, ''],
       ['工作費', {formula: wr.ref(wr.totCol, wr.RT), result: wV}, ''],
       miscT ? ['雜支', {formula: miscT.ref(2, miscT.RT), result: miscSum(misc)}, misc.some(x=>!x.p) ? '還有 '+fmt(miscSum(misc.filter(x=>!x.p)))+' 未付款' : ''] : ['雜支', '', '（手填）'],
+      ['補充保費', {formula:'ROUND(SUM('+mc+(head+2)+':'+mc+(head+3)+')*'+TAXR.nhiRate+',0)', result: empV}, '單位負擔：（對局費＋工作費）×2.11%'],
       ['分攤人事費用', '', '（手填）']
     ];
     lines.forEach((l, i)=>{ const r = head+1+i; const a = ws.getCell(r, C0); a.value = l[0]; a.font = XS.font(12); a.alignment = XS.center;
@@ -1892,7 +1895,7 @@ async function downloadFull(opt){
       const c = ws.getCell(r, C0+2); c.value = l[2]; c.font = XS.font(11); ws.getRow(r).height = 22; });
     const rt = head+1+lines.length;
     const a = ws.getCell(rt, C0); a.value = '合  計'; a.font = XS.font(12, true); a.alignment = XS.center;
-    const b = ws.getCell(rt, C0+1); b.value = SUMF(colLetter(C0+1), head+1, rt-1, pzV+yV+wV+miscSum(misc)); b.numFmt = NUMF; b.font = XS.font(11, true); b.alignment = XS.center;
+    const b = ws.getCell(rt, C0+1); b.value = SUMF(colLetter(C0+1), head+1, rt-1, pzV+yV+wV+miscSum(misc)+empV); b.numFmt = NUMF; b.font = XS.font(11, true); b.alignment = XS.center;
     ws.getRow(rt).height = 24;
     boxBorders(ws, head, rt, C0, C0+2, head, rt);
   }
