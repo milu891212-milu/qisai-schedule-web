@@ -652,7 +652,8 @@ function fillPresetSelect(){
 }
 function fillYearSelect(){
   const y0 = new Date().getFullYear(), sel = $('#yearSel');
-  sel.innerHTML = [y0, y0-1].map(y=>'<option value="'+y+'">'+y+'</option>').join('');
+  // 12 月就可以先選明年（隔年 1 月開打的比賽，2026-12-24）
+  sel.innerHTML = (new Date().getMonth()===11 ? [y0+1] : []).concat([y0, y0-1]).map(y=>'<option value="'+y+'">'+y+'</option>').join('');
   sel.value = YEAR;
 }
 async function changeYear(){ YEAR = Number($('#yearSel').value); await loadYear(); showNoClaim(); renderAll(); }
