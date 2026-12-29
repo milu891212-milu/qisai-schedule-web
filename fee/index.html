@@ -188,7 +188,7 @@ const SHEETS = [
   {id:'國手', short:'國手', grp:'採計', cols:[C('初賽','count'),C('本賽','stage','main'),C('獲獎','stage','main')]},
   {id:'中環碁聖', short:'中環碁聖', grp:'採計', cols:[C('初賽勝','count'),C('初賽負','count'),C('本賽','stage','main')]},
   {id:'玄樂盃', short:'玄樂盃', grp:'採計', cols:[C('初賽','count'),C('本賽種子','count'),C('本賽','stage','main')]},
-  {id:'臺灣選拔', short:'臺灣選拔', grp:'採計', cols:[C('國手山脈','count'),C('爛柯杯','count'),C('棋仙杯','count'),C('LG盃','count'),C('春蘭盃','count'),C('倡棋盃','count'),C('夢百合盃','count'),C('其他選拔','count')]},
+  {id:'臺灣選拔', short:'臺灣選拔', grp:'採計', cols:[C('國手山脈','count'),C('爛柯杯','count'),C('棋仙戰','count'),C('LG盃','count'),C('春蘭盃','count'),C('倡棋盃','count'),C('夢百合盃','count'),C('其他選拔','count')]},
   {id:'世界賽', short:'世界賽', grp:'採計', cols:['三星杯','LG杯','棋仙戰','國手山脈盃','最高棋士戰','爛柯杯','春蘭盃','夢百合杯','北海新譯盃','倡棋杯','南洋杯','應氏盃','GLOBIS盃'].map(h=>C(h,'fx'))},
   {id:'女子最強戰', short:'女子最強', grp:'女子', cols:[C('初賽','count'),C('本賽','stage','main')]},
   {id:'女子名人', short:'女子名人', grp:'女子', cols:[C('初賽','count'),C('對局數','count'),C('名次','stage','main')]},
@@ -239,7 +239,7 @@ cnt('玄樂盃','初賽','玄樂盃','局數','初賽');
 cnt('玄樂盃','本賽種子','玄樂盃','種子','本賽32強',['本賽48強']);   // 種子從 32 強開始打，不領 48 強那一輪
 ko('玄樂盃','本賽','玄樂盃',[['本賽48強','48強'],['本賽32強','32強'],['本賽16強','16強'],['本賽8強','8強'],['本賽4強','4強'],[FINAL,'亞軍','冠軍']]);
 cnt('臺灣選拔','國手山脈','國手山脈盃','局數','決選'); cnt('臺灣選拔','爛柯杯','衢州爛柯盃','局數','決選');
-cnt('臺灣選拔','棋仙杯','世界棋仙盃','有參加','決選');
+cnt('臺灣選拔','棋仙戰','世界棋仙戰','有參加','決選');   // 2026-12-29 改名：原本欄名「棋仙杯」、賽名「世界棋仙盃」，跟成績系統對不上
 cnt('臺灣選拔','LG盃','LG盃','局數','決選'); cnt('臺灣選拔','春蘭盃','春蘭盃','局數','決選');
 cnt('臺灣選拔','倡棋盃','倡棋盃','局數','決選'); cnt('臺灣選拔','夢百合盃','夢百合盃','局數','決選');
 cnt('女子最強戰','初賽','女子圍棋最強戰','局數','初賽');
@@ -256,7 +256,7 @@ ko('龍星賽','本賽','龍星賽',[['本賽32強','32強'],['本賽16強','16�
 /* 新增欄位的預設單價：海峰棋院官網 2026 各「台灣代表選拔辦法」——初選無對局費，決選每人每局：
    LG盃/春蘭盃/倡棋盃 3,000、GLOBIS盃 2,000、IBK女子盃 2,000；夢百合盃官網未寫，使用者決定比照衢州爛柯盃 3,000。
    只有「設定裡從來沒存過這一欄」才用預設；在設定裡改過（含清空）就以設定為準。 */
-const DEFAULT_PRICES = {'臺灣選拔':{'LG盃':3000,'春蘭盃':3000,'倡棋盃':3000,'夢百合盃':3000}, '臺灣女子選拔':{'IBK盃':2000}, '限制選拔':{'GLOBIS盃':2000},
+const DEFAULT_PRICES = {'臺灣選拔':{'棋仙戰':2000,'LG盃':3000,'春蘭盃':3000,'倡棋盃':3000,'夢百合盃':3000}, '臺灣女子選拔':{'IBK盃':2000}, '限制選拔':{'GLOBIS盃':2000},
                         '玄樂盃':{'本賽種子':-3000}};
 /* 玄樂盃獎金是「累加」的（使用者 2026-11-04）：每打一輪就加上那一輪的費用，冠亞軍獎金也加在各輪費用之上；
    種子從 32 強開始，不領 48 強 3,000（跟快棋爭霸戰同一種寫法：階段表放累加後金額、種子每位扣除）。
@@ -406,6 +406,7 @@ function sheetRules(sh){
   const d = DEFAULT_PRICES[sh];
   if(!d) return r;
   const prices = Object.assign({}, r.prices||{});
+  if(sh==='臺灣選拔' && !('棋仙戰' in prices) && ('棋仙杯' in prices)) prices['棋仙戰'] = prices['棋仙杯'];   // 雲端存的單價可能還是舊欄名
   Object.keys(d).forEach(k=>{ if(!(k in prices)) prices[k] = d[k]; });
   return Object.assign({}, r, {prices});
 }
@@ -569,6 +570,7 @@ async function loadResultsYear(){
   RESULTS_LOADED = true;
 }
 function subscribeResults(){
+  loadLiveDan();
   if(unsubMeta){ unsubMeta(); unsubMeta = null; }
   RESULTS_LOADED = false;
   unsubMeta = fb.db.collection('results').doc('meta').onSnapshot(async snap=>{
@@ -836,6 +838,24 @@ function render(){
   ({summary:renderSummary, query:renderQuery, rank:renderRank, events:renderEvents, check:renderCheck, settings:renderSettings})[VIEW]();
 }
 
+/* ---------- 同名次的先後（使用者 2026-12-29）：段位高的在前，再一樣就年紀大的在前 ----------
+   段位優先用成績系統的段位資料（results/danPlayers，公開可讀），查不到才用對局費名單上的段位。只影響畫面順序，不影響金額和名次數字。 */
+let LIVE_DAN = null, liveDanAsked = false;
+async function loadLiveDan(){
+  if(liveDanAsked) return; liveDanAsked = true;
+  try{
+    const snap = await fb.db.collection('results').doc('danPlayers').get();
+    const m = {}; JSON.parse(snap.exists ? (snap.data().players||'[]') : '[]').forEach(r=>{ const i = '初二三四五六七八九'.indexOf(String(r[1]||'')[0]); if(i>=0) m[r[0]] = i+1; });
+    LIVE_DAN = m;
+    if(CALC && (VIEW==='summary' || VIEW==='rank')) render();
+  }catch(e){ console.warn('段位資料讀取失敗，同名次改用名單上的段位', e); liveDanAsked = false; }
+}
+function tieBreak(a, b){   // a、b＝CALC.rows 的一列
+  const dan = r => (LIVE_DAN && LIVE_DAN[r.p.name]) || Number(r.p.dan) || 0;
+  const bd = r => Number(String(r.p.bday==null?'':r.p.bday).replace(/\D/g,'')) || 99999999;   // 沒生日的排後面
+  return dan(b)-dan(a) || bd(a)-bd(b);
+}
+
 /* ---------- 總表 ---------- */
 function summaryColumns(){
   const cols = [
@@ -862,9 +882,9 @@ function renderSummary(){
   if(VIEW_STATE.sortCol){
     const c = cols.find(c=>c.k===VIEW_STATE.sortCol);
     if(c) rows.sort((a,b)=>{ const x=c.get(a), y=c.get(b); const ex = (x===''||x==null||x===0), ey = (y===''||y==null||y===0);
-      if(ex || ey) return ex===ey ? 0 : (ex ? 1 : -1);          // 空白、0 一律排最後
+      if(ex || ey) return ex===ey ? tieBreak(a,b) : (ex ? 1 : -1);          // 空白、0 一律排最後
       if(typeof x==='string' || typeof y==='string') return VIEW_STATE.sortDir*String(x).localeCompare(String(y),'zh-Hant');
-      return VIEW_STATE.sortDir*(x-y); });
+      return VIEW_STATE.sortDir*(x-y) || tieBreak(a,b); });
   }
   // 色帶
   const bands = []; cols.forEach(c=>{ const b = c.band||'資料'; if(bands.length && bands[bands.length-1].b===b) bands[bands.length-1].n++; else bands.push({b, n:1}); });
@@ -1011,7 +1031,7 @@ function renderRank(){
   ];
   let h = '<div class="rank4">';
   blocks.forEach(([t, f, color])=>{
-    const list = CALC.rows.filter(r=>!r.p.norank).map(r=>({n:r.p.name, v:f(r)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+    const list = CALC.rows.filter(r=>!r.p.norank).map(r=>({n:r.p.name, v:f(r), r})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v || tieBreak(a.r,b.r));
     h += '<div class="card"><h2 style="color:'+color+'">'+t+'</h2><table class="list"><thead><tr><th>名次</th><th>棋士</th><th class="num">金額</th></tr></thead><tbody>';
     list.forEach(x=>{ const rk = 1 + list.filter(y=>y.v>x.v).length;
       h += '<tr><td>'+rk+'</td><td><a class="name" onclick="go(\'query\',{query:\''+esc(x.n)+'\'})">'+esc(x.n)+'</a></td><td class="num">'+fmt(x.v)+'</td></tr>'; });
@@ -1329,7 +1349,7 @@ function playersEditorHtml(){
   let h = '<div class="card"><h2>棋士名單</h2><div class="muted">改完按「儲存名單」。改名字時，該棋士的手填資料會一起改名。「不列入排名」＝業餘／外國棋手：對局費照算，但不出現在排名與排行榜。</div>'+
     '<div class="tablewrap" style="max-height:480px;margin-top:8px"><table class="grid edit-table" id="plTable"><thead><tr class="hdr"><th style="top:0">序</th><th style="top:0">棋士</th><th style="top:0">段</th><th style="top:0">生日</th><th style="top:0">女棋</th><th style="top:0" title="業餘／外國棋手：照算對局費，但不列入排名">不列入排名</th><th style="top:0"></th></tr></thead><tbody>';
   ps.forEach((p,i)=>{ h += plRow(p, i); });
-  h += '</tbody></table></div><div class="toolbar" style="margin-top:8px"><button class="btn" onclick="addPlRow()">＋ 新增一列</button><button class="btn primary" onclick="savePlayers()">儲存名單</button></div>'+
+  h += '</tbody></table></div><div class="toolbar" style="margin-top:8px"><button class="btn" onclick="addPlRow()">＋ 新增一列</button><button class="btn" onclick="updateDans()" title="讀成績系統的段位資料，把名單上不一樣的段位改成最新">更新成最新段位</button><button class="btn primary" onclick="savePlayers()">儲存名單</button></div>'+
     '<h3>整批新增棋士（'+YEAR+' 年）</h3><div class="muted">一行一位：姓名 生日 段位，女棋最後加「女」。名單裡已經有的人會直接更新段位、生日、女棋，並取消「不列入排名」。帶入後請看一下上面的名單，再按「儲存名單」才會生效。</div>'+
     '<textarea id="plBulk" style="width:100%;max-width:560px;height:120px;margin-top:6px;font-family:inherit;font-size:14px" placeholder="王小明 20100101 初段&#10;李小華 20110202 初段 女"></textarea>'+
     '<div><button class="btn" onclick="applyPlBulk()">帶入上面的名單</button></div></div>';
@@ -1358,6 +1378,22 @@ function parseBulkPlayers(text){
     if(p.name) out.push(p); else bad.push(line.trim());
   });
   return {out, bad:[...new Set(bad)]};
+}
+/* 一鍵把名單段位改成成績系統的最新段位。「不列入排名」的（業餘／外國棋手）不動，段位資料沒有的人也不動 */
+async function updateDans(){
+  liveDanAsked = false; LIVE_DAN = null; await loadLiveDan();
+  if(!LIVE_DAN || !Object.keys(LIVE_DAN).length){ alert('讀不到成績系統的段位資料，請稍後再試。'); return; }
+  const ch = [], none = [];
+  document.querySelectorAll('#plTable tbody tr').forEach(tr=>{
+    const ins = tr.querySelectorAll('input'), name = ins[1].value.trim(); if(!name || ins[5].checked) return;
+    const d = LIVE_DAN[name]; if(!d){ none.push(name); return; }
+    if(String(d)!==ins[2].value.trim()) ch.push({el:ins[2], name, from:ins[2].value.trim()||'空白', to:d});
+  });
+  const tail = none.length ? '\n\n段位資料裡沒有、維持原樣：'+none.join('、') : '';
+  if(!ch.length){ alert(YEAR+' 年名單的段位都已經是最新的。'+tail); return; }
+  if(!confirm(YEAR+' 年名單有 '+ch.length+' 位段位要更新：\n'+ch.map(c=>c.name+'　'+c.from+' → '+c.to).join('\n')+tail+'\n\n確定更新並儲存？')) return;
+  ch.forEach(c=>{ c.el.value = c.to; });
+  await savePlayers();
 }
 function applyPlBulk(){
   const {out, bad} = parseBulkPlayers(document.getElementById('plBulk').value);
@@ -1523,7 +1559,7 @@ function parseFeeWorkbook(wb){
       const name = val(ws, r, 1); if(name==null || String(name).trim()==='') continue;
       const p = String(name).trim();
       s.cols.forEach(col=>{
-        const c = hdr[col.h]; if(!c) return;
+        const c = hdr[col.h] || (s.id==='臺灣選拔' && col.h==='棋仙戰' ? hdr['棋仙杯'] : 0); if(!c) return;   // Excel 裡還是舊欄名「棋仙杯」
         const x = cell(ws, r, c);
         const auto = isAuto(s.id, col.h);
         if(auto && x && x.f) return;            // 還是公式＝自動
