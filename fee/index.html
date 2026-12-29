@@ -595,7 +595,8 @@ function onDataChanged(){
 document.addEventListener('focusout', ()=>{ setTimeout(()=>{ if(pendingRender){ const a=document.activeElement; if(!(a && a.closest && a.closest('#main') && (a.tagName==='INPUT'||a.tagName==='SELECT'))){ pendingRender=false; render(); } } }, 50); });
 function fillYearSelect(){
   const sel = document.getElementById('yearSel');
-  const ys = [...new Set([...RESULT_YEARS, YEAR, new Date().getFullYear()])].sort();
+  const now = new Date();   // 12 月起可以先選下一年，提早建立名單與獎金規則
+  const ys = [...new Set([...RESULT_YEARS, YEAR, now.getFullYear(), ...(now.getMonth()===11 ? [now.getFullYear()+1] : [])])].sort();
   sel.innerHTML = ys.map(y=>'<option value="'+y+'"'+(y===YEAR?' selected':'')+'>'+y+' 年</option>').join('');
 }
 function changeYear(y){
@@ -1328,7 +1329,10 @@ function playersEditorHtml(){
   let h = '<div class="card"><h2>棋士名單</h2><div class="muted">改完按「儲存名單」。改名字時，該棋士的手填資料會一起改名。「不列入排名」＝業餘／外國棋手：對局費照算，但不出現在排名與排行榜。</div>'+
     '<div class="tablewrap" style="max-height:480px;margin-top:8px"><table class="grid edit-table" id="plTable"><thead><tr class="hdr"><th style="top:0">序</th><th style="top:0">棋士</th><th style="top:0">段</th><th style="top:0">生日</th><th style="top:0">女棋</th><th style="top:0" title="業餘／外國棋手：照算對局費，但不列入排名">不列入排名</th><th style="top:0"></th></tr></thead><tbody>';
   ps.forEach((p,i)=>{ h += plRow(p, i); });
-  h += '</tbody></table></div><div class="toolbar" style="margin-top:8px"><button class="btn" onclick="addPlRow()">＋ 新增一列</button><button class="btn primary" onclick="savePlayers()">儲存名單</button></div></div>';
+  h += '</tbody></table></div><div class="toolbar" style="margin-top:8px"><button class="btn" onclick="addPlRow()">＋ 新增一列</button><button class="btn primary" onclick="savePlayers()">儲存名單</button></div>'+
+    '<h3>整批新增棋士（'+YEAR+' 年）</h3><div class="muted">一行一位：姓名 生日 段位，女棋最後加「女」。名單裡已經有的人會直接更新段位、生日、女棋，並取消「不列入排名」。帶入後請看一下上面的名單，再按「儲存名單」才會生效。</div>'+
+    '<textarea id="plBulk" style="width:100%;max-width:560px;height:120px;margin-top:6px;font-family:inherit;font-size:14px" placeholder="王小明 20100101 初段&#10;李小華 20110202 初段 女"></textarea>'+
+    '<div><button class="btn" onclick="applyPlBulk()">帶入上面的名單</button></div></div>';
   return h;
 }
 function plRow(p, i){
@@ -1337,6 +1341,51 @@ function plRow(p, i){
     '<td class="c"><input type="checkbox" style="width:auto" '+(p.female?'checked':'')+'></td><td class="c"><input type="checkbox" style="width:auto" '+(p.norank?'checked':'')+'></td><td><button class="btn small danger" onclick="this.closest(\'tr\').remove()">刪除</button></td></tr>';
 }
 function addPlRow(){ const tb = document.querySelector('#plTable tbody'); tb.insertAdjacentHTML('beforeend', plRow({}, 0)); tb.lastElementChild.querySelectorAll('input')[1].focus(); }
+/* 整批新增：一行一位「姓名 生日 段位 女」，用空白或 Tab 分開，順序不拘；生日 8 碼數字、女棋寫「女」或「㊣」 */
+function parseBulkPlayers(text){
+  const out = [], bad = [];
+  text.split(/\r?\n/).forEach(line=>{
+    const f = line.trim().split(/[\s　,，]+/).filter(Boolean); if(!f.length) return;
+    const p = {name:'', bday:'', dan:'', female:false};
+    f.forEach(x=>{
+      const d = x.replace(/[\/.\-]/g,'');
+      if(/^\d{8}$/.test(d)) p.bday = d;
+      else if(/^[初一二三四五六七八九]段$/.test(x)) p.dan = x;
+      else if(x==='女' || x==='㊣') p.female = true;
+      else if(!p.name) p.name = x;
+      else bad.push(line.trim());
+    });
+    if(p.name) out.push(p); else bad.push(line.trim());
+  });
+  return {out, bad:[...new Set(bad)]};
+}
+function applyPlBulk(){
+  const {out, bad} = parseBulkPlayers(document.getElementById('plBulk').value);
+  if(bad.length){ alert('這幾行看不懂，請修正後再試：\n'+bad.join('\n')); return; }
+  if(!out.length){ alert('沒有讀到任何棋士。'); return; }
+  const tb = document.querySelector('#plTable tbody');
+  const trs = () => [...tb.querySelectorAll('tr')], nameOf = tr => tr.querySelectorAll('input')[1].value.trim();
+  let maxNo = Math.max(0, ...trs().map(tr=>Number(tr.querySelectorAll('input')[0].value)||0)), last = null;
+  const added = [], updated = [];
+  out.forEach(p=>{
+    const dan = p.dan ? '初二三四五六七八九'.indexOf(p.dan[0].replace('一','初'))+1 : '';
+    let tr = trs().find(t=>nameOf(t)===p.name);
+    if(tr){
+      const ins = tr.querySelectorAll('input');
+      if(dan) ins[2].value = dan;
+      if(p.bday) ins[3].value = p.bday;
+      if(p.female) ins[4].checked = true;
+      ins[5].checked = false; updated.push(p.name);
+    } else {
+      tb.insertAdjacentHTML('beforeend', plRow({no:++maxNo, name:p.name, dan, bday:p.bday, female:p.female?'㊣':'', norank:false}, 0));
+      tr = tb.lastElementChild; tr.dataset.orig = ''; added.push(p.name);
+    }
+    tr.style.background = '#FFF8D6'; last = tr;
+  });
+  document.getElementById('plBulk').value = '';
+  if(last) last.scrollIntoView({block:'center'});
+  alert('已帶入上面的名單（還沒儲存）：\n新增 '+added.length+' 位'+(added.length?'：'+added.join('、'):'')+'\n更新 '+updated.length+' 位'+(updated.length?'：'+updated.join('、'):'')+'\n\n確認沒問題後，請按「儲存名單」。');
+}
 async function savePlayers(){
   const trs = [...document.querySelectorAll('#plTable tbody tr')];
   const players = [], renames = {};

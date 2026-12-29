@@ -526,6 +526,10 @@ function viewSettings(C){
       <span class="spacer"></span>
       <button class="btn" onclick="EDIT=null;render()">還原</button>
       <button class="btn primary" onclick="saveRoster()">儲存名冊</button></div>
+    <h3 style="margin:14px 0 4px">整批新增棋士</h3>
+    <div class="muted">一行一位：姓名 生日 段位。名冊裡已經有的人會直接更新生日、段位。帶入後請看一下上面的名冊，再按「儲存名冊」才會生效。</div>
+    <textarea id="bulkAdd" style="width:100%;height:120px;margin-top:6px" placeholder="王小明 20100101 初段&#10;李小華 20110202 初段"></textarea>
+    <div class="toolbar" style="margin-top:6px"><span class="spacer"></span><button class="btn" onclick="applyBulkAdd()">帶入上面的名冊</button></div>
   </div>`;
 }
 function moveTitle(i, d){ const t = EDIT_TITLES[i]; EDIT_TITLES[i] = EDIT_TITLES[i+d]; EDIT_TITLES[i+d] = t; render(); }
@@ -544,6 +548,38 @@ function rosterFromEdit(){
   const cnt = {}; list.forEach(p=>{ const k=norm(p.name); cnt[k]=(cnt[k]||0)+1; });
   Object.keys(cnt).filter(k=>k&&cnt[k]>1).forEach(k=>errs.push('名字重複：'+k));
   return {list, errs};
+}
+/* 整批新增：一行一位「姓名 生日 段位 女」，用空白或 Tab 分開，順序不拘；生日 8 碼數字、女棋寫「女」或「㊣」 */
+function parseBulkPlayers(text){
+  const out = [], bad = [];
+  text.split(/\r?\n/).forEach(line=>{
+    const f = line.trim().split(/[\s　,，]+/).filter(Boolean); if(!f.length) return;
+    const p = {name:'', bday:'', dan:'', female:false};
+    f.forEach(x=>{
+      const d = x.replace(/[\/.\-]/g,'');
+      if(/^\d{8}$/.test(d)) p.bday = d;
+      else if(/^[初一二三四五六七八九]段$/.test(x)) p.dan = x;
+      else if(x==='女' || x==='㊣') p.female = true;
+      else if(!p.name) p.name = x;
+      else bad.push(line.trim());
+    });
+    if(p.name) out.push(p); else bad.push(line.trim());
+  });
+  return {out, bad:[...new Set(bad)]};
+}
+function applyBulkAdd(){
+  const {out, bad} = parseBulkPlayers(document.getElementById('bulkAdd').value);
+  if(bad.length){ alert('這幾行看不懂，請修正後再試：\n'+bad.join('\n')); return; }
+  if(!out.length){ alert('沒有讀到任何棋士。'); return; }
+  const added = [], updated = [];
+  out.forEach(p=>{
+    const dan = p.dan==='一段' ? '初段' : p.dan, e = EDIT.find(x=>norm(x.name)===norm(p.name));
+    if(e){ if(p.bday) e.bday = p.bday; if(dan) e.dan = dan; updated.push(p.name); }
+    else { EDIT.push({name:p.name, bday:p.bday, dan, rank:'', orig:''}); added.push(p.name); }
+  });
+  render();
+  const b = document.querySelector('.scrollbox'); if(b) b.scrollTop = b.scrollHeight;
+  alert('已帶入名冊（還沒儲存）：\n新增 '+added.length+' 位'+(added.length?'：'+added.join('、'):'')+'\n更新 '+updated.length+' 位'+(updated.length?'：'+updated.join('、'):'')+'\n\n確認沒問題後，請按「儲存名冊」。');
 }
 async function saveRoster(){
   const {list, errs} = rosterFromEdit();
