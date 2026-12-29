@@ -7783,7 +7783,16 @@ function renderProgress(activeIdx){
   panel.appendChild(wrap);
 }
 
-function renderPresetSelect(){
+/* 2026-12-29 使用者要求：已經封存的比賽不要再出現在首頁「選擇比賽」選單（太長）。
+   比賽算「已封存」＝有存檔、而且所有存檔的階段都封存了；還有任何一個階段沒封存、或完全沒開始過的照常顯示。
+   取消封存就會自動回到選單。後面階段還沒開始的比賽也會被藏起來，所以選單下面留一顆「顯示已封存的比賽」可以暫時全部列出。 */
+function presetIsArchived(presetId){
+  const recs = Object.keys(savedBrackets).filter(function(k){ return k.slice(0, k.lastIndexOf('__'))===presetId; })
+    .map(function(k){ return savedBrackets[k]; }).filter(Boolean);
+  return recs.length>0 && recs.every(function(rec){ return !!rec.archived; });
+}
+function renderPresetSelect(showArchived){
+  showArchived = showArchived===true;
   renderProgress(0);
   const area=document.getElementById('stepArea');
   const box=document.createElement('div');
@@ -7812,13 +7821,17 @@ function renderPresetSelect(){
   }
   /* 「封存資料夾」的入口按鈕搬到最上面的全域工具列了（跟回首頁/登出同一排，任何畫面都看得到），
      首頁這裡不用重複放一顆。 */
+  const visiblePresets = PRESET_TOURNAMENTS.filter(function(p){return !p.hidden;});
+  const archivedCount = visiblePresets.filter(function(p){return presetIsArchived(p.id);}).length;
   box.innerHTML =
     resumeBanner +
     '<p class="step-title">第 1 步：選擇比賽</p>'+
     '<div class="field grow"><select id="opPresetSelect">'+
       '<option value="">請選擇比賽...</option>'+
-      PRESET_TOURNAMENTS.filter(function(p){return !p.hidden;}).map(function(p){return '<option value="'+p.id+'">'+escapeHtml(p.label)+'</option>';}).join('')+
+      visiblePresets.filter(function(p){return showArchived || !presetIsArchived(p.id);}).map(function(p){return '<option value="'+p.id+'">'+escapeHtml(p.label)+(presetIsArchived(p.id)?'（已封存）':'')+'</option>';}).join('')+
     '</select></div>'+
+    (archivedCount ? '<p class="hint" style="margin:8px 0 0;">'+(showArchived ? '目前連已封存的比賽一起列出。' : '已封存的 '+archivedCount+' 個比賽沒有列出。')+
+      ' <button type="button" class="btn small secondary" onclick="renderPresetSelect('+(!showArchived)+')">'+(showArchived ? '隱藏已封存的比賽' : '顯示已封存的比賽')+'</button></p>' : '')+
     '<div class="setup-actions"><button type="button" class="btn" onclick="choosePreset()">下一步</button></div>';
   area.appendChild(box);
 }
@@ -7868,7 +7881,7 @@ function archiveSavedStage(key){
    （封存完這裡本來就看不到了，回首頁比留在原地更符合「已經處理完了」的直覺）。 */
 function archiveCurrentStage(){
   if(!activeBracketKey || !savedBrackets[activeBracketKey]){ alert('目前沒有正在顯示的賽程表可以封存'); return; }
-  if(!confirm('是否要封存此賽程表？\n封存後不會再顯示在首頁的「之前已經有資料」列表，但資料不會被刪除，可以在首頁的「封存資料夾」裡找回並繼續查看。')) return;
+  if(!confirm('是否要封存此賽程表？\n封存後不會再顯示在首頁的「之前已經有資料」列表；這個比賽的賽程表全部封存後，也不會再出現在「選擇比賽」選單。\n資料不會被刪除，可以在首頁的「封存資料夾」裡找回並繼續查看。')) return;
   archiveSavedStage(activeBracketKey);
   goHome();
 }
