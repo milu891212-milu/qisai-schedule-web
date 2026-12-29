@@ -241,6 +241,10 @@ table.ss-table.ss-table-wide.ss-table-challenge col.c-notary{width:13.5%;}
 .zh-slot.xf-slot.loser{opacity:1;}
 .zh-slot.bw3-rr.winner{background:transparent;box-shadow:none;}
 .zh-slot.bw3-rr.loser{opacity:1;}
+/* 名人賽資格賽「入＿」的號碼格：畫面上直接打字，下載時另外畫 */
+.qw-input-wrap input.mr8q-no{writing-mode:horizontal-tb;pointer-events:auto;cursor:text;text-align:left;padding:0 0 0 4%;font-size:88cqh;line-height:1;font-weight:700;
+  color:#000;caret-color:#000;border:1px dashed rgba(0,0,0,0.3);background:rgba(255,255,255,0.001);}
+.qw-input-wrap input.mr8q-no::placeholder{font-size:45cqh;font-weight:400;color:rgba(0,0,0,0.35);}
 .bw3-edit:hover{background:rgba(156,43,35,0.12);}
 .zh-slot-input{
   position:static;width:100%;height:100%;border:none;background:transparent;padding:0;margin:0;
@@ -296,6 +300,8 @@ table.ss-table.ss-table-wide.ss-table-challenge col.c-notary{width:13.5%;}
    選擇器要用跟上面同樣的「.qw-input-wrap input」組合再加一層class，優先權才會贏過上面那條，
    單獨一個class選擇器優先權比「class+元素」的組合低，蓋不掉上面的設定。 */
 .qw-input-wrap input.qw-jiasai-input{font-size:62cqh;font-weight:400;border:1px solid rgba(0,0,0,0.02);}
+.qw-input-wrap input.qw-jiasai-input.qw-serif{font-size:70cqh;font-weight:600;font-family:"Noto Serif TC","Noto Serif CJK TC","Source Han Serif TC","PMingLiU","MingLiU",serif;padding:0;}
+.qw-input-wrap input.qw-jiasai-input.qw-serif::placeholder{font-size:40cqh;}
 .qw-input-wrap input:focus,.qw-mingci-wrap input:focus{border-color:var(--seal);background:#fff;}
 
 @media print{
@@ -634,6 +640,18 @@ const PRESET_TOURNAMENTS = [
     ]
   },
   {
+    /* 2026-12-29：第26屆中環天元賽循環圈（2027/1/14~3/11）。8 人循環 7 輪＋3 列加賽，名字和對手序號印在底圖上，選了就直接產生。
+       跟棋王賽循環圈共用同一套程式，差別都寫在 QWC.tianyuan26circle。挑戰賽底圖來了要「接在 stages 後面」（index＝存檔代號）。 */
+    id: 'tianyuan26',
+    label: '第26屆 中環天元賽',
+    title: '中環天元賽',
+    org: '中華職業圍棋協會／海峰棋院',
+    alwaysShowStageName: true,
+    stages: [
+      { name:'循環圈', type:'single', customBracket:'tianyuan26circle' }
+    ]
+  },
+  {
     /* 2026-12-24：第8屆名人賽初賽。賽制跟第20屆棋王賽初賽一樣（56 人 14 組，每組 4 人雙敗，勝部 14 人入1~入14、敗部 14 人入15~入28），
        共用同一套程式，只有底圖和座標不同（見 PRELIM56）。本賽底圖來了要「接在 stages 後面」，不可以插前面（index＝存檔代號）。 */
     id: 'mingren8',
@@ -642,7 +660,10 @@ const PRESET_TOURNAMENTS = [
     org: '財團法人培生海峰文教基金會／海峰棋院',
     alwaysShowStageName: true,
     stages: [
-      { name:'初賽', type:'single', defaultCount:56, pairing:'sequential', advance:'', customBracket:'mingren8prelim' }
+      { name:'初賽', type:'single', defaultCount:56, pairing:'sequential', advance:'', customBracket:'mingren8prelim', menuOrder:1 },
+      /* 2026-12-29：資格賽 28 人 14 場（1/5），勝者進初賽。「入幾號」底圖沒印（12/30 抽籤才決定），在賽程表上直接填，見 MR8Q。
+         附加在後面（index＝存檔代號），選單用 menuOrder 排在初賽前面 */
+      { name:'資格賽', type:'single', defaultCount:28, pairing:'sequential', advance:'', customBracket:'mingren8qual', menuOrder:0 }
     ]
   },
   {
@@ -1142,8 +1163,8 @@ const FULL_IMAGE_WIDTHS = {
   'images/qixian2.jpg':2309, 'images/longxing2.jpg':3402, 'images/qiwang19_challenge.jpg':2646, 'images/daxue2026.jpg':3240,
   'images/guoshou22_challenge.jpg':2646, 'images/peidui2026.jpg':3316,
   'images/haifeng64.jpg':6516, 'images/haifeng_final.jpg':783, 'images/haifeng_qual.jpg':2634,
-  'images/haifeng19_64.jpg':6532, 'images/mingren8_prelim.jpg':6532, 'images/haifeng19_final.jpg':783, 'images/haifeng19_qual32.jpg':2646,
-  'images/korea2026.jpg':3269, 'images/bawang3.jpg':3184 /* 霸王賽底圖只有 1592 寬，下載放大 2 倍讓圈圈和字清楚 */
+  'images/haifeng19_64.jpg':6532, 'images/mingren8_prelim.jpg':6532, 'images/mingren8_qual28.jpg':2646, 'images/haifeng19_final.jpg':783, 'images/haifeng19_qual32.jpg':2646,
+  'images/tianyuan26_circle.jpg':3372, 'images/korea2026.jpg':3269, 'images/bawang3.jpg':3184 /* 霸王賽底圖只有 1592 寬，下載放大 2 倍讓圈圈和字清楚 */
 };
 function fullImageWidth(url, img){ return FULL_IMAGE_WIDTHS[url] || img.naturalWidth; }
 
@@ -6160,13 +6181,106 @@ const QIWANG19_SCHEDULE = [
 const QIWANG19_NAMES = ['王元均','蕭正浩','林君諺','陳祈睿','賴均輔','楊博崴','陳詩淵','簡靖庭'];
 const QIWANG19_ROUND_LABELS = ['第一輪（09/08）','第二輪（09/15）','第三輪（09/22）','第四輪（09/29）','第五輪（10/06）','第六輪（10/13）','第七輪（10/20）','加賽（10/27）','加賽'];
 
+/* ============ 第26屆 中環天元賽・循環圈（2026-12-29）============
+   底圖 images/tianyuan26_circle.jpg（3372×4783，桌面「26天元循環圈賽程表-01.jpg」原圖；副本 參考圖\底圖\中環天元賽_第26屆循環圈.jpg）。
+   格線是 Python 量的（像素），圈圈放在格子正中央，加賽對手序號放右下角（跟印刷的序號同位置）。
+   對手表照底圖讀的，跟棋王賽那張排法不一樣，換下一屆時要重新對。 */
+const TY26_GEO = { W:3372, H:4783,
+  xs:[511,861.5,1212.5,1564.5,1917.5,2267.5,2619,2968.5,3320],
+  /* 第一~七輪、主分的列邊界 */
+  ys:[2037.5,2251.5,2466.5,2680.5,2895.5,3110,3324.5,3539,3752.5],
+  /* 加賽三列、名次的列邊界（主分和加賽中間有一條藍色粗線） */
+  ys2:[3789,3982.5,4176.5,4370,4563.5] };
+const TY26_COORDS = (function(){
+  const G = TY26_GEO, o = {};
+  function put(key, x0, y0, x1, y1){ o[key] = { x:x0/G.W*100, y:y0/G.H*100, w:(x1-x0)/G.W*100, h:(y1-y0)/G.H*100 }; }
+  for(let c = 1; c <= 8; c++){
+    const x0 = G.xs[c-1], x1 = G.xs[c], cx = (x0+x1)/2;
+    const circle = function(key, y0, y1, d){ const cy = (y0+y1)/2; put(key, cx-d/2, cy-d/2, cx+d/2, cy+d/2); };
+    for(let r = 1; r <= 7; r++) circle('qw_r'+r+'_c'+c+'_circle', G.ys[r-1], G.ys[r], 164);
+    put('qw_zhufen_c'+c, x0+30, G.ys[7]+22, x1-30, G.ys[8]-22);
+    for(let p = 1; p <= 3; p++){
+      circle('qw_p'+p+'_c'+c+'_circle', G.ys2[p-1], G.ys2[p], 154);
+      put('qw_p'+p+'_c'+c+'_input', x1-98, G.ys2[p]-104, x1-8, G.ys2[p]-8);
+    }
+    put('qw_mingci_c'+c, x0+22, G.ys2[3]+24, x1-22, G.ys2[4]-24);
+  }
+  return o;
+})();
+const TY26_SCHEDULE = [
+  [8,7,6,5,4,3,2,1],
+  [7,6,5,8,3,2,1,4],
+  [6,5,4,3,2,1,8,7],
+  [5,4,8,2,1,7,6,3],
+  [4,3,2,1,7,8,5,6],
+  [3,8,1,7,6,5,4,2],
+  [2,1,7,6,8,4,3,5]
+];
+const TY26_NAMES = ['陳祈睿','賴均輔','王元均','林士勛','盧奕銓','徐靖恩','簡靖庭','林君諺'];
+const TY26_ROUND_LABELS = ['第一輪（01/14）','第二輪（01/21）','第三輪（01/28）','第四輪（02/11）','第五輪（02/18）','第六輪（02/25）','第七輪（03/04）','加賽一（03/11）','加賽二','加賽三'];
+
+/* 「8人循環圈」共用設定（2026-12-29 起棋王賽循環圈、天元賽循環圈共用同一套程式）。key＝customBracket。
+   - playoffs：加賽列；labels 前 7 個是常規輪，後面依序對應 playoffs。
+   - link：點一個人的圈，對手那一輪自動畫相反的圈；7 輪 28 局全部有結果後主分自動填（可以自己改）。
+     棋王賽那張使用者要求主分手動、已經用了一整屆，所以不開。
+   - year：列印成績表的年份。新一屆照樣加一筆，不要改舊的（舊的存檔還在用）。 */
+const QWC = {
+  qiwang19circle: { img:QIWANG19_IMAGE_URL, coords:QIWANG19_COORDS, schedule:QIWANG19_SCHEDULE, names:QIWANG19_NAMES, labels:QIWANG19_ROUND_LABELS,
+    playoffs:['p1','p2'], year:'2026', titlePrefix:'第19屆', link:false },
+  tianyuan26circle: { img:'images/tianyuan26_circle.jpg', coords:TY26_COORDS, schedule:TY26_SCHEDULE, names:TY26_NAMES, labels:TY26_ROUND_LABELS,
+    playoffs:['p1','p2','p3'], year:'2027', titlePrefix:'第26屆', link:true, serifOpp:true }
+};
+function isQwc(cb){ return Object.prototype.hasOwnProperty.call(QWC, cb||''); }
+/* 操作說明（只有 link 型的循環圈有），賽程表上方提示用 */
+function qwcHint(cb){
+  return isQwc(cb) && QWC[cb].link ? '<br>記錄勝負：在某人那一輪的格子點一下＝<b>白圈（勝）</b>、再點一下＝<b>黑圈（負）</b>、第三下＝清空，對手那格會自動畫相反的圈。七輪全部打完後主分會自動填好（可以自己改）。<b>加賽</b>：先在格子右下角填對手序號，再點圈。<b>名次</b>直接打字。' : '';
+}
+function qwcOppVal(stageId, p, c){
+  const el = document.getElementById('qw_'+stageId+'_'+p+'_c'+c+'_opp');
+  const n = el ? parseInt(el.value.trim(), 10) : NaN;
+  return (n>=1 && n<=8 && n!==c) ? n : 0;
+}
+/* 某人那一輪的對手序號（加賽看使用者填的，兩人只有一邊填也認得）；沒有就 0 */
+function qwcOpponent(stageId, cb, r, c){
+  if(!/^p/.test(r)) return QWC[cb].schedule[parseInt(r,10)-1][c-1];
+  const own = qwcOppVal(stageId, r, c);
+  if(own) return own;
+  for(let d = 1; d <= 8; d++) if(d!==c && qwcOppVal(stageId, r, d)===c) return d;
+  return 0;
+}
+/* 7 輪全部有結果時回傳 8 個人的勝場數，否則 null */
+function qwcFullScores(stageId){
+  const out = [];
+  for(let c = 1; c <= 8; c++){
+    let w = 0;
+    for(let r = 1; r <= 7; r++){
+      const el = document.getElementById('qw_'+stageId+'_r'+r+'_c'+c);
+      if(!el) return null;
+      if(el.classList.contains('winner')) w++; else if(!el.classList.contains('loser')) return null;
+    }
+    out.push(String(w));
+  }
+  return out;
+}
+/* 圈圈改變後更新主分：空白的、或還是上次自動填的數字才動，手動改過的不蓋掉 */
+function qwcSyncZhufen(stageId, before){
+  const after = qwcFullScores(stageId);
+  for(let c = 1; c <= 8; c++){
+    const el = document.getElementById('qw_'+stageId+'_zhufen_c'+c);
+    if(!el) continue;
+    const v = el.value.trim();
+    if(v==='' || (before && v===before[c-1])) el.value = after ? after[c-1] : '';
+  }
+}
+
 function renderQiwang19Overlay(st){
   const stageId = st.id;
+  const cb = st.customBracket, cfg = QWC[cb];
 
   const wrap = document.createElement('div');
   wrap.className = 'zh-overlay-wrap';
   const img = document.createElement('img');
-  img.src = viewImageUrl(QIWANG19_IMAGE_URL);
+  img.src = viewImageUrl(cfg.img);
   img.className = 'zh-overlay-img';
   img.draggable = false;
   wrap.appendChild(img);
@@ -6179,7 +6293,7 @@ function renderQiwang19Overlay(st){
      改用CSS原生的容器查詢單位才是真正對的做法。） */
 
   function placeBox(key, className, extraAttrs){
-    const coord = QIWANG19_COORDS[key];
+    const coord = cfg.coords[key];
     if(!coord) return null;
     const el = document.createElement('div');
     el.className = className;
@@ -6198,7 +6312,7 @@ function renderQiwang19Overlay(st){
       const id = 'qw_'+stageId+'_r'+r+'_c'+c;
       placeBox('qw_r'+r+'_c'+c+'_circle', 'zh-slot qw-circle', function(el){
         el.id = id;
-        el.addEventListener('click', function(){ toggleQiwangCircle(stageId, el); });
+        el.addEventListener('click', function(){ toggleQiwangCircle(stageId, el, cb, String(r), c); });
       });
     }
   }
@@ -6218,19 +6332,19 @@ function renderQiwang19Overlay(st){
     });
   }
 
-  /* 加賽（最多2輪）：對手序號不是固定表，使用者自己輸入；勝負一樣點圈 */
-  ['p1','p2'].forEach(function(p){
+  /* 加賽（棋王2輪、天元3輪）：對手序號不是固定表，使用者自己輸入；勝負一樣點圈 */
+  cfg.playoffs.forEach(function(p){
     for(let c=1; c<=8; c++){
       const circleId = 'qw_'+stageId+'_'+p+'_c'+c;
       placeBox('qw_'+p+'_c'+c+'_circle', 'zh-slot qw-circle', function(el){
         el.id = circleId;
-        el.addEventListener('click', function(){ toggleQiwangCircle(stageId, el); });
+        el.addEventListener('click', function(){ toggleQiwangCircle(stageId, el, cb, p, c); });
       });
       placeBox('qw_'+p+'_c'+c+'_input', 'qw-input-wrap', function(el){
         const input = document.createElement('input');
         input.type = 'text';
         input.id = 'qw_'+stageId+'_'+p+'_c'+c+'_opp';
-        input.className = 'mini-input qw-jiasai-input';
+        input.className = 'mini-input qw-jiasai-input'+(cfg.serifOpp ? ' qw-serif' : '');
         input.placeholder = '對手';
         input.addEventListener('input', function(){ saveState(); });
         el.appendChild(input);
@@ -6258,8 +6372,10 @@ function renderQiwang19Overlay(st){
    winner/loser class 慣例，這樣既有的 snapshotOutputDOM／restoreOutputDOM 存檔/還原
    機制不用改就能自動照顧到這裡的勝負狀態，不用另外寫一套存檔邏輯。
    主分已改成使用者自己手動填的輸入格（不再自動加總勝場數），這裡點圈只負責存檔。 */
-function toggleQiwangCircle(stageId, el){
+function toggleQiwangCircle(stageId, el, cb, r, c){
   if(!el) return;
+  const link = isQwc(cb) && QWC[cb].link;
+  const before = link ? qwcFullScores(stageId) : null;
   if(!el.classList.contains('winner') && !el.classList.contains('loser')){
     el.classList.add('winner');
   } else if(el.classList.contains('winner')){
@@ -6267,13 +6383,23 @@ function toggleQiwangCircle(stageId, el){
   } else {
     el.classList.remove('loser');
   }
+  if(link){
+    const d = qwcOpponent(stageId, cb, r, c);
+    const oe = d && document.getElementById('qw_'+stageId+'_'+(/^p/.test(r) ? r : 'r'+r)+'_c'+d);
+    if(oe){
+      oe.classList.toggle('winner', el.classList.contains('loser'));
+      oe.classList.toggle('loser', el.classList.contains('winner'));
+    }
+    qwcSyncZhufen(stageId, before);
+  }
   saveState();
 }
 
 function downloadQiwang19Composite(){
+  const cfg = QWC[currentStConfig.customBracket];
   const img = new Image();
   img.onload = function(){
-    const __FW = fullImageWidth(QIWANG19_IMAGE_URL, img), __FH = img.naturalHeight * __FW / img.naturalWidth;
+    const __FW = fullImageWidth(cfg.img, img), __FH = img.naturalHeight * __FW / img.naturalWidth;
     const PIXEL_BUDGET = 9000000;
     const SCALE = Math.min(1, Math.sqrt(PIXEL_BUDGET / (__FW * __FH)));
     const canvas = document.createElement('canvas');
@@ -6319,7 +6445,9 @@ function downloadQiwang19Composite(){
       if(!text) return;
       const wrapEl = inputEl.parentElement;
       const b = boxPx(wrapEl);
-      ctx.font = '700 '+Math.round(b.h*0.55)+'px "Noto Sans CJK TC","Noto Sans TC",sans-serif';
+      ctx.font = inputEl.classList.contains('qw-serif')
+        ? '600 '+Math.round(b.h*0.7)+'px "Noto Serif TC","Noto Serif CJK TC","Source Han Serif TC","PMingLiU","MingLiU",serif'
+        : '700 '+Math.round(b.h*0.55)+'px "Noto Sans CJK TC","Noto Sans TC",sans-serif';
       ctx.fillStyle = '#151515'; ctx.textAlign='center'; ctx.textBaseline='middle';
       ctx.fillText(text, b.x+b.w/2, b.y+b.h/2);
     });
@@ -6333,7 +6461,7 @@ function downloadQiwang19Composite(){
       URL.revokeObjectURL(url);
     }, 'image/jpeg', 0.9);
   };
-  img.src = viewImageUrl(QIWANG19_IMAGE_URL); /* 2026-10-08 改用畫面那張輕量底圖（已在快取，馬上就好） */
+  img.src = viewImageUrl(cfg.img); /* 2026-10-08 改用畫面那張輕量底圖（已在快取，馬上就好） */
 }
 
 /* ============ 第20屆 棋王賽・初賽（56人） ============
@@ -6804,6 +6932,205 @@ const PRELIM56 = {
   mingren8prelim: { url:'images/mingren8_prelim.jpg', coords:MR8_COORDS, titlePrefix:'第8屆' }
 };
 function isPrelim56(cb){ return Object.prototype.hasOwnProperty.call(PRELIM56, cb||''); }
+
+/* ============ 第8屆名人賽 資格賽（2026-12-29）============
+   images/mingren8_qual28.jpg（2646×3174，桌面「7名人賽資格賽-01.jpg」）：28 人 14 場，左排 01~14、右排 15~28，01 對 02…。
+   勝者進初賽（56 人）的籤號不是固定的：底圖只印「入」，號碼抽籤後才知道，所以每場勝者格上面有一個號碼輸入格
+   （id 見 mr8qNoId，跟名字一起存檔）。填號碼、改號碼、點勝負、取消勝負都會同步到初賽那個籤位。
+   座標是 Python 量的白格內側（像素）。 */
+const MR8Q = { url:'images/mingren8_qual28.jpg', W:2646, H:3174, w:359, h:118, prelimIdx:0, qualIdx:1,
+  xSeat:[147,1397], xChamp:[891,2141], xNo:[1062,2312], noW:186, noH:92, /* 「入」字高 79，左上角 y＝勝者格 y-90 */
+  ySeat:[[883,1024],[1207,1348],[1531,1672],[1856,1996],[2180,2320],[2508,2648],[2838,2978]],
+  yChamp:[950,1274,1598,1922,2246,2574,2905] };
+function mr8qNoId(stageId, i){ return 'mr8qno_'+stageId+'_'+i; }
+function mr8qNoVal(v){ /* 「入05」「５」「05」→ 5；空白或看不懂 → 0 */
+  const t = String(v||'').replace(/[０-９]/g, function(c){ return String.fromCharCode(c.charCodeAt(0)-0xFEE0); }).replace(/[入號\s]/g,'');
+  return /^\d{1,2}$/.test(t) ? parseInt(t,10) : 0;
+}
+function buildMr8qMatches(){
+  const ms = [];
+  for(let i=0;i<14;i++){
+    ms.push({ id:'mq'+i+'_m0', slots:[{seed:2*i+1,isBye:false},{seed:2*i+2,isBye:false}], advanceTo:{matchId:'mq'+i+'_champ', slotIndex:0} });
+    /* target＝第幾場＋1（不是初賽籤號，籤號要看當下填的號碼） */
+    ms.push({ id:'mq'+i+'_champ', slots:[{seed:null,isBye:false}], advanceTo:null, target:i+1, targetKind:'mingren8prelim' });
+  }
+  return ms;
+}
+function mr8qRect(m, slotIdx){
+  const i = parseInt(m.id.slice(2),10), c = i<7 ? 0 : 1, row = i%7;
+  const x = m.slots.length===1 ? MR8Q.xChamp[c] : MR8Q.xSeat[c], y = m.slots.length===1 ? MR8Q.yChamp[row] : MR8Q.ySeat[row][slotIdx];
+  return { x:x/MR8Q.W*100, y:y/MR8Q.H*100, w:MR8Q.w/MR8Q.W*100, h:MR8Q.h/MR8Q.H*100 };
+}
+/* 初賽某個籤號目前的名字；初賽還沒產生就回傳 null */
+function mr8qPrelimSeat(seed){
+  const rec = savedBrackets[bracketKey('mingren8', MR8Q.prelimIdx)], loc = qiwang20PrelimSeedLocation(seed);
+  if(!rec || !loc) return null;
+  if(!rec.dom) rec.dom = {inputs:{}, badges:{}, winners:[], losers:[]};
+  if(!rec.dom.inputs) rec.dom.inputs = {};
+  const id = inputId(rec.stConfig.id, loc.matchId, loc.slotIndex);
+  return { get:function(){ return String(rec.dom.inputs[id]||'').trim(); }, set:function(v){ rec.dom.inputs[id] = v; } };
+}
+/* 第 i 場的勝者放進初賽 no 號；name 空白＝清掉（只清這場兩個人的名字，不會動到別人貼的） */
+function mr8qPush(stageId, i, no, name){
+  const seat = no ? mr8qPrelimSeat(no) : null;
+  if(!seat) return;
+  if(name) seat.set(name);
+  else {
+    const cur = seat.get();
+    if(cur && [0,1].some(function(k){ return getSlotName(stageId, 'mq'+i+'_m0', k)===cur; })) seat.set('');
+  }
+  saveState();
+}
+function pushMr8qChampion(stageId, target, name){
+  const el = document.getElementById(mr8qNoId(stageId, target-1));
+  mr8qPush(stageId, target-1, mr8qNoVal(el && el.value), name);
+}
+function mr8qNoChanged(stageId, i, el, prev){
+  const raw = el.value.trim(), no = mr8qNoVal(raw), old = mr8qNoVal(prev);
+  if(raw && (no<1 || no>56)){ alert('請填初賽的籤號 1～56。'); el.value = prev; return false; }
+  if(no){
+    for(let k=0;k<14;k++){
+      const o = document.getElementById(mr8qNoId(stageId,k));
+      if(k!==i && o && mr8qNoVal(o.value)===no){ alert(no+' 號已經填在資格賽 '+(2*k+1)+'／'+(2*k+2)+' 那一場了，請再確認。'); el.value = prev; return false; }
+    }
+  }
+  const name = getSlotName(stageId, 'mq'+i+'_champ', 0);
+  if(no && no!==old){ /* 那個籤號已經有別人（勝者還沒出來也先問，免得之後點勝負時直接蓋掉） */
+    const seat = mr8qPrelimSeat(no), cur = seat && seat.get();
+    if(cur && cur!==name && !confirm('初賽 '+no+' 號目前是「'+cur+'」，確定這一場的勝者要進 '+no+' 號嗎？（勝者會取代「'+cur+'」）')){ el.value = prev; return false; }
+  }
+  el.value = no ? (no<10 ? '0' : '')+no : '';
+  if(no!==old){
+    if(old) mr8qPush(stageId, i, old, '');
+    if(no && name) mr8qPush(stageId, i, no, name);
+  }
+  saveState();
+  return true;
+}
+/* 初賽比資格賽晚產生時，把已經決定的勝者帶進去 */
+function pullMr8qChampionsIntoPrelim(prelimStageId){
+  const rec = savedBrackets[bracketKey('mingren8', MR8Q.qualIdx)];
+  if(!rec || !rec.dom || !rec.dom.inputs) return;
+  const sid = rec.stConfig.id;
+  for(let i=0;i<14;i++){
+    const name = rec.dom.inputs[inputId(sid,'mq'+i+'_champ',0)] || '', no = mr8qNoVal(rec.dom.inputs[mr8qNoId(sid,i)]);
+    const loc = (name && no) ? qiwang20PrelimSeedLocation(no) : null;
+    if(loc) setSlotName(prelimStageId, loc.matchId, loc.slotIndex, name);
+  }
+}
+/* 名字跟初賽同一種畫法（drawQiwang20Name）；withNo＝連「入」後面的號碼一起畫（下載用，畫面上是輸入格自己顯示） */
+function drawMr8q(ctx, rootEl, W, H, withNo){
+  rootEl.querySelectorAll('.zh-slot.mr8q-slot').forEach(function(slotEl){
+    const inputEl = slotEl.querySelector('.zh-slot-input'), name = inputEl ? inputEl.value.trim() : '';
+    if(!name) return;
+    const h = parseFloat(slotEl.style.height)/100*H;
+    drawQiwang20Name(ctx, name, parseFloat(slotEl.style.left)/100*W, parseFloat(slotEl.style.top)/100*H, parseFloat(slotEl.style.width)/100*W, h, h*0.7);
+  });
+  if(!withNo) return;
+  rootEl.querySelectorAll('.mr8q-no').forEach(function(el, i){
+    const t = el.value.trim();
+    if(!t) return;
+    const k = W/MR8Q.W;
+    ctx.font = '700 '+(100*k)+'px "Noto Sans CJK TC","Noto Sans TC",sans-serif';
+    ctx.fillStyle = '#000'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(t, (MR8Q.xNo[i<7 ? 0 : 1]+6)*k, (MR8Q.yChamp[i%7]-14)*k);
+  });
+}
+function renderMr8qOverlay(st){
+  const stageId = st.id, allMatches = buildMr8qMatches();
+  const wrap = document.createElement('div');
+  wrap.className = 'zh-overlay-wrap';
+  const img = document.createElement('img');
+  img.src = viewImageUrl(MR8Q.url);
+  img.className = 'zh-overlay-img';
+  img.draggable = false;
+  wrap.appendChild(img);
+  attachOverlayLoadingHint(wrap, img);
+  const canvasEl = document.createElement('canvas');
+  canvasEl.className = 'zh-overlay-canvas';
+  wrap.appendChild(canvasEl);
+  function doRedraw(){
+    if(!img.naturalWidth) return;
+    const cw = img.naturalWidth, ch = img.naturalHeight;
+    if(canvasEl.width!==cw || canvasEl.height!==ch){ canvasEl.width = cw; canvasEl.height = ch; }
+    const ctx = canvasEl.getContext('2d');
+    ctx.clearRect(0,0,cw,ch);
+    drawMr8q(ctx, wrap, cw, ch, false);
+  }
+  zhRedrawFns[stageId] = doRedraw;
+  img.addEventListener('load', doRedraw);
+  allMatches.forEach(function(m){
+    matchRegistry[stageId][m.id] = m;
+    m.slots.forEach(function(slot, slotIdx){
+      const r = mr8qRect(m, slotIdx), isDisplayOnly = m.slots.length===1;
+      const container = document.createElement('div');
+      container.id = slotWrapId(stageId, m.id, slotIdx);
+      container.className = 'zh-slot mr8q-slot' + (isDisplayOnly ? ' zh-champion-slot' : '');
+      container.style.left = r.x+'%'; container.style.top = r.y+'%';
+      container.style.width = r.w+'%'; container.style.height = r.h+'%';
+      const el = document.createElement('input');
+      el.type = 'text'; el.readOnly = true;
+      el.id = inputId(stageId, m.id, slotIdx);
+      el.className = 'zh-slot-input' + (isDisplayOnly ? ' zh-champion-input' : '');
+      if(!isDisplayOnly) container.addEventListener('click', function(){ toggleWinner(stageId, m.id, slotIdx); });
+      container.appendChild(el);
+      wrap.appendChild(container);
+      const badge = document.createElement('span');
+      badge.id = seedBadgeId(stageId, m.id, slotIdx);
+      badge.className = 'seed-badge';
+      badge.style.display = 'none';
+      badge.textContent = (slot && slot.seed!=null) ? String(slot.seed) : '';
+      wrap.appendChild(badge);
+    });
+  });
+  for(let i=0;i<14;i++){
+    const box = document.createElement('div');
+    box.className = 'qw-input-wrap';
+    box.style.left = MR8Q.xNo[i<7 ? 0 : 1]/MR8Q.W*100+'%'; box.style.top = (MR8Q.yChamp[i%7]-97)/MR8Q.H*100+'%';
+    box.style.width = MR8Q.noW/MR8Q.W*100+'%'; box.style.height = MR8Q.noH/MR8Q.H*100+'%';
+    const el = document.createElement('input');
+    el.type = 'text'; el.inputMode = 'numeric'; el.autocomplete = 'off'; el.maxLength = 4;
+    el.id = mr8qNoId(stageId, i);
+    el.className = 'zh-slot-input mr8q-no'; /* zh-slot-input：跟名字一起存檔 */
+    el.placeholder = '幾號';
+    el.title = '這一場的勝者進初賽幾號（1～56），按 Enter 跳下一格';
+    let prev = '';
+    el.addEventListener('focus', function(){ prev = el.value.trim(); el.select(); });
+    el.addEventListener('change', function(){ mr8qNoChanged(stageId, i, el, prev); prev = el.value.trim(); });
+    el.addEventListener('keydown', function(e){
+      if(e.key!=='Enter' || e.isComposing) return;
+      e.preventDefault();
+      const next = document.getElementById(mr8qNoId(stageId, i+1));
+      if(next) next.focus(); else el.blur();
+    });
+    box.appendChild(el);
+    wrap.appendChild(box);
+  }
+  setTimeout(doRedraw, 0);
+  /* label 不叫「資格賽」免得標題重複（同棋王賽資格賽） */
+  return {wrap, data:{rounds:[allMatches.filter(function(m){ return m.slots.length===2; })], hasChampion:false, irregularPrefix:0, customLabels:['對戰表']}};
+}
+function downloadMr8qComposite(){
+  const img = new Image();
+  img.onload = function(){
+    const W = fullImageWidth(MR8Q.url, img), H = img.naturalHeight * W / img.naturalWidth;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, W, H);
+    drawMr8q(ctx, document.getElementById('output'), W, H, true);
+    canvas.toBlob(function(blob){
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (currentBracket.title||'賽程圖')+'_'+(currentBracket.stageName||'')+'.jpg';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 'image/jpeg', 0.92);
+  };
+  img.src = viewImageUrl(MR8Q.url);
+}
 
 function buildQiwang20PrelimGroups(){
   const groups=[];
@@ -7336,7 +7663,7 @@ function downloadQiwang20FusaiComposite(){
 
 
 function renderSingleElimStage(st){
-  if(st.customBracket==='qiwang19circle'){
+  if(isQwc(st.customBracket)){
     return renderQiwang19Overlay(st);
   }
   if(isPrelim56(st.customBracket)){
@@ -7377,6 +7704,9 @@ function renderSingleElimStage(st){
   }
   if(st.customBracket==='haifengFinal'){
     return renderHffOverlay(st);
+  }
+  if(st.customBracket==='mingren8qual'){
+    return renderMr8qOverlay(st);
   }
   if(st.customBracket==='haifengQual'){
     return renderHfqOverlay(st);
@@ -7439,9 +7769,9 @@ function renderSingleElimStage(st){
 function renderStage(st, title){
   const section=document.createElement('section');
   section.className='stage-block';
-  const isOverlay = (st.customBracket==='qiwang19circle') || isPrelim56(st.customBracket) || (st.customBracket==='qiwang20fusai') || (st.customBracket==='guoshou22') || (st.customBracket==='qiwang20qualifier') || (st.customBracket==='zhonghuan69')
+  const isOverlay = (isQwc(st.customBracket)) || isPrelim56(st.customBracket) || (st.customBracket==='qiwang20fusai') || (st.customBracket==='guoshou22') || (st.customBracket==='qiwang20qualifier') || (st.customBracket==='zhonghuan69')
     || (st.customBracket==='kuaiqi7prelimImg' && st.count===39 && KUAIQI7_PRELIM_IMAGE_URL && KUAIQI7_PRELIM_IMAGE_URL.indexOf('PLACEHOLDER')!==0)
-    || st.customBracket==='xuanlePrelim' || st.customBracket==='xuanleMain48' || st.customBracket==='xuanleFinal' || st.customBracket==='qixian2' || st.customBracket==='longxing2' || st.customBracket==='qiwang19challenge' || st.customBracket==='daxue2026' || st.customBracket==='guoshou22challenge' || st.customBracket==='peidui2026' || st.customBracket==='haifeng64' || st.customBracket==='haifengFinal' || st.customBracket==='haifengQual' || st.customBracket==='korea2026' || st.customBracket==='bawang3';
+    || st.customBracket==='xuanlePrelim' || st.customBracket==='xuanleMain48' || st.customBracket==='xuanleFinal' || st.customBracket==='qixian2' || st.customBracket==='longxing2' || st.customBracket==='qiwang19challenge' || st.customBracket==='daxue2026' || st.customBracket==='guoshou22challenge' || st.customBracket==='peidui2026' || st.customBracket==='haifeng64' || st.customBracket==='haifengFinal' || st.customBracket==='haifengQual' || st.customBracket==='mingren8qual' || st.customBracket==='korea2026' || st.customBracket==='bawang3';
   if(!isOverlay){
     const header=document.createElement('div');
     header.className='stage-header';
@@ -7634,9 +7964,11 @@ function toggleWinner(stageId, matchId, slotIndex){
   /* 循環圈的虛擬對局（只有 📷 匯入會用到）：勝方畫白圈、敗方畫黑圈 */
   const qo = qwcParse(matchId);
   if(qo){
+    const before = QWC[qo.cb].link ? qwcFullScores(stageId) : null;
     const w=qwcCircleEl(stageId,qo,slotIndex), l=qwcCircleEl(stageId,qo,slotIndex===0?1:0);
     if(w){ w.classList.remove('loser'); w.classList.add('winner'); }
     if(l){ l.classList.remove('winner'); l.classList.add('loser'); }
+    if(QWC[qo.cb].link) qwcSyncZhufen(stageId, before);
     saveState();
     return;
   }
@@ -7668,6 +8000,7 @@ function toggleWinner(stageId, matchId, slotIndex){
       if(advMatch && advMatch.target){
         if(advMatch.targetKind==='qiwang20prelim'){ pushQiwang20QualifierChampionToPrelim(advMatch.target, name); }
         else if(advMatch.targetKind==='haifeng64'){ pushHfqChampionToMain(advMatch.target, name); }
+        else if(advMatch.targetKind==='mingren8prelim'){ pushMr8qChampion(stageId, advMatch.target, name); }
         else { pushXuanleChampionToMain(advMatch.target, name); }
       }
       /* 2026-10-08：玄樂盃本賽的「小組冠軍」顯示格（TL_champ 等，只有一格、不能點）自己還有 advanceTo
@@ -7701,6 +8034,7 @@ function toggleWinner(stageId, matchId, slotIndex){
       if(advMatch && advMatch.target){
         if(advMatch.targetKind==='qiwang20prelim'){ pushQiwang20QualifierChampionToPrelim(advMatch.target, ''); }
         else if(advMatch.targetKind==='haifeng64'){ pushHfqChampionToMain(advMatch.target, ''); }
+        else if(advMatch.targetKind==='mingren8prelim'){ pushMr8qChampion(stageId, advMatch.target, ''); }
         else { pushXuanleChampionToMain(advMatch.target, ''); }
       }
     }
@@ -8039,7 +8373,7 @@ function renderStageEntry(){
     const area=document.getElementById('stepArea');
     const box=document.createElement('div');
     box.innerHTML =
-      '<p class="hint" style="margin-top:0;">「'+escapeHtml(preset.label)+'」所有階段都已建立完成。比賽結束後點選手姓名旁的 ✓ 記錄勝負，系統會自動晉級到下一輪。</p>';
+      '<p class="hint" style="margin-top:0;">「'+escapeHtml(preset.label)+'」所有階段都已建立完成。'+(qwcHint(preset.stages[preset.stages.length-1].customBracket).replace('<br>','') || '比賽結束後點選手姓名旁的 ✓ 記錄勝負，系統會自動晉級到下一輪。')+'</p>';
     area.appendChild(box);
     document.getElementById('printBar').style.display='flex';
     /* stageIdx 已經跑到最後一個階段之後（單階段比賽產生完就會這樣），
@@ -8058,7 +8392,7 @@ function renderStageEntry(){
   /* 棋王賽循環圈：8個人的姓名／上屆順位／每輪對手序號全部是設計師做圖時就印死在底圖裡的，
      不像其他賽事要貼一份「籤號 姓名」名單，所以完全跳過「第2步：填入選手」這一步，
      選到這個階段直接產生賽程表。 */
-  if(stageDef.customBracket==='qiwang19circle'){
+  if(isQwc(stageDef.customBracket)){
     generateQiwang19Stage();
     return;
   }
@@ -8099,6 +8433,12 @@ function renderStageEntry(){
     : (stageDef.customBracket==='haifengQual' && opState.presetId==='haifeng19')
       ? ('<input type="hidden" id="opCount" value="32">'+
          '<p class="hint" style="margin-top:0;">初賽固定 32 個籤位，照籤號貼「01 姓名」～「32 姓名」（01 對 02、03 對 04…）。點勝者後，勝者會自動進本賽 49～64 號（照底圖上印的「入64」「入49」…）。</p>')
+    : stageDef.customBracket==='mingren8qual'
+      ? ('<input type="hidden" id="opCount" value="28">'+
+         '<p class="hint" style="margin-top:0;">資格賽固定 28 人，照籤號貼「01 姓名」～「28 姓名」（01 對 02、03 對 04…）。產生後，在每場勝者格上面「入」的旁邊填初賽籤號，勝者就會自動進初賽那一格。</p>')
+    : stageDef.customBracket==='mingren8prelim'
+      ? ('<input type="hidden" id="opCount" value="56">'+
+         '<p class="hint" style="margin-top:0;">初賽固定 56 個籤位，照籤號貼「01 姓名」～「56 姓名」。留給資格賽勝者的籤號可以不用貼：在資格賽填好「入幾號」並點勝者，就會自動帶進來。</p>')
     : stageDef.customBracket==='haifengQual'
       ? ('<input type="hidden" id="opCount" value="12">'+
          '<p class="hint" style="margin-top:0;">初賽固定 12 人，照籤號貼「01 姓名」～「12 姓名」（01 對 02、03 對 04…）。點勝者後，勝者會自動進本賽：01/02→64 號、03/04→63、05/06→62、07/08→61、09/10→60、11/12→59。</p>')
@@ -8242,6 +8582,8 @@ function showExistingStage(key, stageDef){
   box.innerHTML =
     '<p class="hint" style="margin-top:0;">「'+escapeHtml(stageDef.name)+'」已經有資料，下面顯示的就是目前的賽程表，可以直接繼續記錄勝負。'+
       (MANUAL_EDIT_BRACKETS.indexOf(stageDef.customBracket)!==-1 ? '<br>特殊情況（例如雙方都沒到要寫「棄」）：在格子上按<b>滑鼠右鍵</b>可以直接修改那一格的文字。' : '')+
+      qwcHint(stageDef.customBracket)+
+      (stageDef.customBracket==='mingren8qual' ? '<br>點選手那一格＝<b>他勝</b>，再點一次取消。每場「<b>入</b>」旁邊的格子填<b>初賽籤號</b>（1～56，按 Enter 跳下一格），勝者會自動帶進初賽那一格；號碼先填、後填或之後修改都可以。' : '')+
       (stageDef.customBracket==='korea2026' ? '<br>記錄勝負：點那一局的<b>左半（韓國那格）＝韓國勝</b>、<b>右半（臺灣那格）＝臺灣勝</b>，勝的畫白圈、輸的畫黑圈，每輪總分自動算；點錯再點一次取消。<b>總分格</b>和<b>右上冒號兩邊的總比分</b>可以點一下手動填寫（總分格留空＝自動算；總比分只顯示手填的）。' : '')+
       (stageDef.customBracket==='bawang3' ? '<br>循環賽：點某人那一輪的格子＝<b>他勝</b>（畫 ○，對手那格自動畫 ●），點錯再點一次取消；主分自動算勝場數（點一下可手填）。<b>加賽</b>：點一下切換 ○／●／空白，按<b>右鍵</b>填對手序號。<b>名次</b>點一下填寫，填 1、2、3 的人會自動帶進右上淘汰賽（A1～B3）。淘汰賽：點勝的那一格，自動晉級到下一格。' : '')+
       (stageDef.customBracket==='haifengFinal' ? '<br>記錄勝負：點該局那一列的<b>左半邊＝01（左邊那位）勝</b>、<b>右半邊＝02（右邊那位）勝</b>，接著輸入成績（例：白中盤勝）；再點一次取消；成績打錯在那一列按<b>右鍵</b>改。' : '')+
@@ -8320,6 +8662,7 @@ function generateStage(){
   out.appendChild(built.section);
   if(st.customBracket==='xuanleMain48'){ pullXuanlePrelimChampionsIntoMain(id); } /* 把「初賽」已經確定的優勝者先帶進來，不用等使用者手動貼 */
   if(st.customBracket==='qiwang20prelim'){ pullQiwang20QualifierChampionsIntoPrelim(id); }
+  if(st.customBracket==='mingren8prelim'){ pullMr8qChampionsIntoPrelim(id); }
   if(st.customBracket==='haifeng64'){ pullHfqChampionsIntoMain(id, hfPresetId(st)); } /* 海峰盃：初賽已經決定的勝者帶進本賽（17屆 59~64 號、19屆 49~64 號） */ /* 把「資格賽」已經確定的優勝者先帶進來，避免使用者先做完資格賽、隔一段時間才產生初賽而錯過即時push */
 
   let filled=0; const notFound=[];
@@ -8360,7 +8703,7 @@ function generateQiwang19Stage(){
   const stageDef=preset.stages[opState.stageIdx];
   const id=newStageId();
   const st={ id:id, name:stageDef.name, type:stageDef.type, count:8,
-    advance:1, pairing:'sequential', customBracket:'qiwang19circle' };
+    advance:1, pairing:'sequential', customBracket:stageDef.customBracket };
   matchRegistry[id]={};
   const out=document.getElementById('output');
   out.innerHTML='';
@@ -8428,11 +8771,12 @@ let currentBracket = null;
    為了讓匯入流程（找對局／判斷輪次／標勝負／下輪對陣）不用另寫一套，這裡把「第 r 輪 序號a 對 序號b」
    編成虛擬對局編號 'qwc|r|a|b'（r＝1～7，加賽是 p1／p2；a<b），讓 getSlotName／slotIsWinner／
    matchIsDecided／toggleWinner 認得它：名字查 QIWANG19_NAMES，勝負就是兩人在那一輪的圈。 */
-function qwcMatchId(r, a, b){ return 'qwc|'+r+'|'+Math.min(a,b)+'|'+Math.max(a,b); }
+/* 2026-12-29：棋王以外的循環圈在最後面多帶 customBracket（'qwc|r|a|b|tianyuan26circle'），才知道要查哪一張的名字；棋王的編號不變（舊存檔、官網都在用） */
+function qwcMatchId(r, a, b, cb){ return 'qwc|'+r+'|'+Math.min(a,b)+'|'+Math.max(a,b)+(cb && cb!=='qiwang19circle' ? '|'+cb : ''); }
 function qwcParse(matchId){
   if(typeof matchId!=='string' || matchId.indexOf('qwc|')!==0) return null;
   const p=matchId.split('|');
-  return { r:p[1], a:parseInt(p[2],10), b:parseInt(p[3],10) };
+  return { r:p[1], a:parseInt(p[2],10), b:parseInt(p[3],10), cb:(isQwc(p[4]) ? p[4] : 'qiwang19circle') };
 }
 function qwcCircleEl(stageId, o, idx){
   const c = idx===0 ? o.a : o.b;
@@ -8440,7 +8784,7 @@ function qwcCircleEl(stageId, o, idx){
 }
 function getSlotName(stageId,matchId,idx){
   const qo=qwcParse(matchId);
-  if(qo) return QIWANG19_NAMES[(idx===0 ? qo.a : qo.b)-1] || '';
+  if(qo) return QWC[qo.cb].names[(idx===0 ? qo.a : qo.b)-1] || '';
   const el=document.getElementById(inputId(stageId,matchId,idx));
   return el ? el.value.trim() : '';
 }
@@ -8526,32 +8870,33 @@ function buildMatchupPairs(idx){
 
   /* 棋王賽循環圈：8人循環賽，常規7輪的對手表印死在QIWANG19_SCHEDULE，2個加賽輪
      則是使用者自己在畫面上手動填的對手序號（跟printQiwang19ScoreSheet同一套讀法）。 */
-  if(cb==='qiwang19circle'){
-    const label = (QIWANG19_ROUND_LABELS[idx] || '循環圈').replace(/（[^）]*）/,'');
+  if(isQwc(cb)){
+    const cfg = QWC[cb];
+    const label = (cfg.labels[idx] || '循環圈').replace(/（[^）]*）/,'');
     const pairs=[]; const seen={}; const ids=[];
     if(idx<7){
-      const oppRow = QIWANG19_SCHEDULE[idx];
+      const oppRow = cfg.schedule[idx];
       for(let c=1;c<=8;c++){
         if(seen[c]) continue;
         const opp=oppRow[c-1];
         seen[c]=true; seen[opp]=true;
-        pairs.push([QIWANG19_NAMES[c-1], QIWANG19_NAMES[opp-1]]);
-        ids.push(qwcMatchId(String(idx+1), c, opp));
+        pairs.push([cfg.names[c-1], cfg.names[opp-1]]);
+        ids.push(qwcMatchId(String(idx+1), c, opp, cb));
       }
     } else {
-      const p = idx===7 ? 'p1' : 'p2';
+      const p = cfg.playoffs[idx-7];
       for(let c=1;c<=8;c++){
         if(seen[c]) continue;
         const oppInput=document.getElementById('qw_'+stageId+'_'+p+'_c'+c+'_opp');
         const opp=oppInput ? parseInt(oppInput.value.trim(),10) : NaN;
         if(!opp || opp<1 || opp>8 || opp===c) continue;
         seen[c]=true; seen[opp]=true;
-        pairs.push([QIWANG19_NAMES[c-1], QIWANG19_NAMES[opp-1]]);
-        ids.push(qwcMatchId(p, c, opp));
+        pairs.push([cfg.names[c-1], cfg.names[opp-1]]);
+        ids.push(qwcMatchId(p, c, opp, cb));
       }
     }
     /* ids 是給「📷 匯入成績照片」用的虛擬對局編號（2026-10-14 循環圈也開放匯入），見 qwcMatchId */
-    return { label, pairs, ids, titlePrefix:'第19屆' };
+    return { label, pairs, ids, titlePrefix:cfg.titlePrefix };
   }
 
   /* 棋王賽第20屆初賽：場次是「組別×part模板」組出match id（跟printQiwang20PrelimScoreSheet同一套）。 */
@@ -8594,7 +8939,7 @@ function buildMatchupPairs(idx){
   const pairs = matchList.map(function(m){
     return [getSlotName(stageId,m.id,0), getSlotName(stageId,m.id,1)];
   });
-  const titlePrefix = (cb==='qiwang20qualifier') ? '第20屆' : '';
+  const titlePrefix = (cb==='qiwang20qualifier') ? '第20屆' : (cb==='mingren8qual') ? '第8屆' : '';
   return { label: roundLabelFor(idx), pairs, ids: matchList.map(function(m){ return m.id; }), titlePrefix };
 }
 /* 組出某一輪的對陣文字；「📋 產生對陣文字」按鈕跟「📷 匯入成績照片」自動產生下輪對陣共用同一份。
@@ -8671,7 +9016,7 @@ function pubRememberStruct(key, struct){
     .catch(function(e){ console.warn('官網賽程結構另存失敗', e); });
 }
 const PUB_DOC_URL = 'https://firestore.googleapis.com/v1/projects/test-5cfc9/databases/(default)/documents/public_pairings/current';
-const PUB_EXCLUDE_PRESETS = ['test', 'haifeng', 'haifeng19', 'mingren8', 'korea2026', 'bawang3']; /* 測試用比賽永遠不送官網；haifeng 是 2025 模擬資料；haifeng19（第19屆海峰盃）、mingren8（第8屆名人賽）是 2027 正式比賽，等使用者同意送官網後拿掉；bawang3 等使用者確認要不要送官網（日期已備好在 PUB_DEFAULT_DATES） */
+const PUB_EXCLUDE_PRESETS = ['test', 'haifeng', 'haifeng19', 'mingren8', 'korea2026', 'bawang3', 'tianyuan26']; /* 測試用比賽永遠不送官網；haifeng 是 2025 模擬資料；haifeng19（第19屆海峰盃）、mingren8（第8屆名人賽）是 2027 正式比賽，等使用者同意送官網後拿掉；bawang3 等使用者確認要不要送官網（日期已備好在 PUB_DEFAULT_DATES）；tianyuan26（第26屆天元賽）也等使用者同意，日期從輪次標籤讀，開賽時間問到後加進 PUB_LABEL_DATE_TIME */
 
 /* 目前畫面上這個階段的「輪次→對局編號」結構；跟列印成績表／對陣文字／📷匯入用同一份 stageRoundInfos */
 function buildPubStruct(){
@@ -8720,6 +9065,7 @@ const PUB_DEFAULT_DATES = {
      第17屆共用同一個 key，但第17屆永遠不送官網，不影響。決賽日期底圖沒印。 */
   haifengQual: { '對戰表':'2027-01-04 11:00' },
   haifeng64: { '64強':Array(16).fill('2027-01-18').concat(Array(16).fill('2027-01-25')), '32強':'2027-02-15', '16強':'2027-02-22', '8強':'2027-03-08', '4強':'2027-03-15' },
+  mingren8qual: { '對戰表':'2027-01-05 11:00' }, /* 第8屆名人賽資格賽，底圖印的 */
   /* 第8屆名人賽初賽：第一日 1/8 全部下、第二日 1/19 勝部＋敗部、第三日 1/22 敗部決勝（使用者確認）；開賽時間還沒問 */
   mingren8prelim: { '勝部1回（1/8）':'2027-01-08', '勝部2回（1/19）':'2027-01-19', '敗部1回（1/19）':'2027-01-19', '敗部2回（1/22）':'2027-01-22' },
   /* 第3屆霸王賽：照底圖（上午 10:00、下午 14:00 是官網統計用的值） */
@@ -8768,7 +9114,7 @@ function pubGame(stageId, mid, dom, adv){
   const qo = qwcParse(mid);
   if(qo){
     const cid = function(c){ return 'qw_'+stageId+'_'+(/^p/.test(qo.r) ? qo.r : 'r'+qo.r)+'_c'+c; };
-    a = QIWANG19_NAMES[qo.a-1] || ''; b = QIWANG19_NAMES[qo.b-1] || '';
+    a = QWC[qo.cb].names[qo.a-1] || ''; b = QWC[qo.cb].names[qo.b-1] || '';
     w0 = win.indexOf(cid(qo.a))>=0 || lose.indexOf(cid(qo.b))>=0;
     w1 = !w0 && (win.indexOf(cid(qo.b))>=0 || lose.indexOf(cid(qo.a))>=0);
   } else {
@@ -9310,7 +9656,7 @@ function applyScoreItems(sess, items){
   if(sel && nextIdx < sel.options.length){
     const built=buildMatchupText(nextIdx);
     if(built.error){
-      nextNote = (currentStConfig && currentStConfig.customBracket==='qiwang19circle' && nextIdx>=7)
+      nextNote = (currentStConfig && isQwc(currentStConfig.customBracket) && nextIdx>=7)
         ? '下一輪是加賽：要等同分的人確定、在賽程表填好加賽對手後，才能產生加賽對陣（按「📋 產生對陣文字」）。'
         : '下輪對陣沒有產生：'+built.error;
     }
@@ -9410,13 +9756,13 @@ function setupExportPanel(){
   /* 棋王賽循環圈是循環賽計分表，不是「輪次淘汰賽」，沒有currentBracket.rounds那套
      對戰樹資料，「這一輪」的選單改成固定列出7個常規輪次＋2個加賽，選好之後交給
      printQiwang19ScoreSheet（不是printRoundScoreSheet那套要讀m.id的邏輯）另外處理。 */
-  if(currentStConfig && currentStConfig.customBracket==='qiwang19circle'){
+  if(currentStConfig && isQwc(currentStConfig.customBracket)){
     roundField.style.display='';
     printBtn.style.display='';
     document.getElementById('matchupTextBtn').style.display='';
     document.getElementById('scoreImportBtn').style.display=''; /* 2026-10-14 循環圈也開放，見 qwcMatchId */
     const qwSel=document.getElementById('exportRoundSelect');
-    qwSel.innerHTML = QIWANG19_ROUND_LABELS.map(function(lbl, idx){
+    qwSel.innerHTML = QWC[currentStConfig.customBracket].labels.map(function(lbl, idx){
       return '<option value="'+idx+'">'+escapeHtml(lbl)+'</option>';
     }).join('');
     panel.style.display='flex';
@@ -9464,7 +9810,7 @@ function printRoundScoreSheet(){
   const idx=parseInt(document.getElementById('exportRoundSelect').value,10);
   /* 棋王賽循環圈的資料結構（8人循環對戰表＋手動填的加賽對手）跟一般淘汰賽的
      currentBracket.rounds／m.id 完全對不上，所以另外寫一支專用的列印函式處理。 */
-  if(currentStConfig && currentStConfig.customBracket==='qiwang19circle'){
+  if(currentStConfig && isQwc(currentStConfig.customBracket)){
     printQiwang19ScoreSheet(idx);
     return;
   }
@@ -9618,30 +9964,30 @@ function printRoundScoreSheet(){
 function printQiwang19ScoreSheet(idx){
   if(!currentBracket){ alert('請先產生賽程表'); return; }
   const stageId=currentBracket.stageId;
-  const label=QIWANG19_ROUND_LABELS[idx] || '循環圈';
+  const cfg=QWC[currentStConfig.customBracket];
+  const label=cfg.labels[idx] || '循環圈';
   /* 標題列不印日期（日期改印在下面「第1~N局」那行右側），
      所以另外去掉label裡「（09/08）」這種括號日期部分，只留「第一輪」/「加賽」這種輪次名稱。 */
   const bareLabel = label.replace(/（[^）]*）/,'');
   /* 常規7輪的比賽日期其實已經寫死在QIWANG19_ROUND_LABELS的括號裡（月/日），附件範例
      這裡印的是實際排定的日期（例如「2026.09.08」），不是留白讓現場填——只有第2個加賽
      （idx===8，label裡沒有括號日期，因為要不要加賽、哪天加賽都還不確定）才退回空白讓
-     現場手寫。年份目前這屆固定是2026年，之後如果要沿用這套版型給下一屆用，記得檢查這裡
-     的年份要跟著改。 */
+     現場手寫。年份在 QWC 的 year。 */
   const dateMatch = label.match(/（(\d{2})\/(\d{2})）/);
-  const dateDisplay = dateMatch ? ('2026.'+dateMatch[1]+'.'+dateMatch[2]) : null;
+  const dateDisplay = dateMatch ? (cfg.year+'.'+dateMatch[1]+'.'+dateMatch[2]) : null;
   const matches=[];
   const seen={};
   if(idx<7){
-    const oppRow=QIWANG19_SCHEDULE[idx];
+    const oppRow=cfg.schedule[idx];
     for(let c=1;c<=8;c++){
       if(seen[c]) continue;
       const opp=oppRow[c-1];
       seen[c]=true; seen[opp]=true;
       const a=Math.min(c,opp), b=Math.max(c,opp);
-      matches.push({s0:String(a), n0:QIWANG19_NAMES[a-1], s1:String(b), n1:QIWANG19_NAMES[b-1]});
+      matches.push({s0:String(a), n0:cfg.names[a-1], s1:String(b), n1:cfg.names[b-1]});
     }
   } else {
-    const p = idx===7 ? 'p1' : 'p2';
+    const p = cfg.playoffs[idx-7];
     for(let c=1;c<=8;c++){
       if(seen[c]) continue;
       const oppInput=document.getElementById('qw_'+stageId+'_'+p+'_c'+c+'_opp');
@@ -9649,7 +9995,7 @@ function printQiwang19ScoreSheet(idx){
       if(!opp || opp<1 || opp>8 || opp===c) continue;
       seen[c]=true; seen[opp]=true;
       const a=Math.min(c,opp), b=Math.max(c,opp);
-      matches.push({s0:String(a), n0:QIWANG19_NAMES[a-1], s1:String(b), n1:QIWANG19_NAMES[b-1]});
+      matches.push({s0:String(a), n0:cfg.names[a-1], s1:String(b), n1:cfg.names[b-1]});
     }
     if(matches.length===0){ alert('這一輪加賽還沒有填入對手序號'); return; }
   }
@@ -10045,7 +10391,7 @@ function downloadBracketSVG(){
     return;
   }
   if(currentStConfig && currentStConfig.customBracket) showBracketDownloadWaiting();
-  if(currentStConfig && currentStConfig.customBracket==='qiwang19circle'){
+  if(currentStConfig && isQwc(currentStConfig.customBracket)){
     downloadQiwang19Composite();
     return;
   }
@@ -10087,6 +10433,10 @@ function downloadBracketSVG(){
   }
   if(currentStConfig && currentStConfig.customBracket==='haifengFinal'){
     downloadHffComposite();
+    return;
+  }
+  if(currentStConfig && currentStConfig.customBracket==='mingren8qual'){
+    downloadMr8qComposite();
     return;
   }
   if(currentStConfig && currentStConfig.customBracket==='haifengQual'){
