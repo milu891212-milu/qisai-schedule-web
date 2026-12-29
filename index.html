@@ -426,7 +426,7 @@ table.ss-table.ss-table-wide.ss-table-challenge col.c-notary{width:13.5%;}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script>
+<script data-app>
 /* 2026-09-16修復「登入後要等很久才進畫面」（之前3秒內就進去）：
    這是2026-09-15那次修「無法連線雲端」race condition的副作用——那次把整個雲端同步
    script區塊搬到35MB主程式script「之後」，結果連帶把Firebase登入狀態檢查／Firestore
@@ -484,7 +484,7 @@ if(CLOUD_ENABLED){
   document.getElementById('appRoot').style.display = '';
 }
 </script>
-<script>
+<script data-app>
 /* ============ 預先定義的比賽 ============ */
 /* 之後要新增比賽，直接在這個陣列多加一個物件即可。
    一個比賽可以有多個 stages，操作台會依序引導輸入每個階段的參賽名單。 */
@@ -3705,7 +3705,7 @@ const HFQ = { W:2634, H:2461, w:302, h:82,
   champs: [[942,860,64],[942,1168,63],[942,1479,62],[2102,851,61],[2102,1165,60],[2099,1484,59]] };
 /* 第19屆初賽正式底圖（2026-12-29 高畫質版，桌面「19海峰盃初賽-01.jpg」2646×3765）：32 人 16 場，左排 01~16、右排 17~32，
    勝者進本賽 49~64 號（照底圖印的「入XX」，不是照順序） */
-const HFQ_19 = { W:2646, H:3765, w:304, h:84,
+const HFQ_19 = { W:2646, H:3765, w:304, h:84, weight:500, /* 名字粗細：使用者要比 300 粗一點，500 跟底圖印的籤號最接近 */
   seats: [[244,735],[244,875],[244,1050],[244,1190],[246,1372],[246,1513],[244,1689],[244,1829],[244,2004],[244,2144],[246,2327],[246,2467],[244,2643],[244,2784],[244,2959],[244,3099],
           [1403,729],[1403,869],[1404,1051],[1404,1191],[1408,1368],[1408,1508],[1403,1683],[1403,1823],[1404,2005],[1404,2145],[1408,2323],[1408,2463],[1403,2638],[1403,2778],[1404,2959],[1404,3100]],
   champs: [[938,807,64],[938,1123,49],[939,1435,57],[938,1762,56],[938,2077,61],[939,2390,52],[938,2716,60],[938,3032,53],
@@ -3762,7 +3762,8 @@ function pullHfqChampionsIntoMain(mainStageId, presetId){
     if(loc) setSlotName(mainStageId, loc.matchId, loc.slotIndex, name);
   });
 }
-function drawHfq(ctx, rootEl, W, H){
+function drawHfq(ctx, rootEl, W, H, weight){
+  const fw = weight || 300;
   const family = '"Noto Sans CJK TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
   ctx.fillStyle = '#111';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -3774,8 +3775,8 @@ function drawHfq(ctx, rootEl, W, H){
     const w = parseFloat(slotEl.style.width)/100*W, h = parseFloat(slotEl.style.height)/100*H;
     const text = hfPadName(name);
     let fs = Math.round(h*0.97);
-    ctx.font = '300 '+fs+'px '+family;
-    while(fs>6 && ctx.measureText(text).width > w*0.94){ fs--; ctx.font = '300 '+fs+'px '+family; }
+    ctx.font = fw+' '+fs+'px '+family;
+    while(fs>6 && ctx.measureText(text).width > w*0.94){ fs--; ctx.font = fw+' '+fs+'px '+family; }
     ctx.fillText(text, x+w/2, y+h/2-h*0.02);
   });
 }
@@ -3800,7 +3801,7 @@ function renderHfqOverlay(st){
     if(canvasEl.width!==cw || canvasEl.height!==ch){ canvasEl.width = cw; canvasEl.height = ch; }
     const ctx = canvasEl.getContext('2d');
     ctx.clearRect(0,0,canvasEl.width,canvasEl.height);
-    drawHfq(ctx, wrap, canvasEl.width, canvasEl.height);
+    drawHfq(ctx, wrap, canvasEl.width, canvasEl.height, G.weight);
   }
   zhRedrawFns[stageId] = doRedraw;
   img.addEventListener('load', doRedraw);
@@ -3844,7 +3845,7 @@ function downloadHfqComposite(){
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, W, H);
-    drawHfq(ctx, document.getElementById('output'), W, H);
+    drawHfq(ctx, document.getElementById('output'), W, H, hfqGeo(currentStConfig).weight);
     canvas.toBlob(function(blob){
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -10553,7 +10554,7 @@ document.addEventListener('DOMContentLoaded', function(){
 });
 </script>
 
-<script>
+<script data-app>
 /* ============ 雲端帳號同步（Firebase）============
    全院共用一組帳密登入，登入後從 Firestore 讀取/寫入賽程存檔，取代原本「匯出/匯入 JSON 給同事」的做法。
    還沒有 Firebase 專案的話，先去 https://console.firebase.google.com 建立一個免費專案，
@@ -10688,6 +10689,76 @@ function syncWithCloud(manualPull){
     setCloudStatus('⚠ 無法連線雲端，暫時使用本機資料');
   });
 }
+
+/* ============ 自動檢查新版（2026-12-29）============
+   海峰盃初賽換底圖時踩到：網站已經更新，但使用者的瀏覽器還在跑舊網頁（分頁一直開著、或用了留存的舊檔），
+   舊程式配新底圖，名字整個跑掉。這裡定期跟網站比對「這支程式」跟線上的是不是同一份：
+   - 剛打開、還沒開始操作就發現是舊的 → 自動換成新版（同一個新版只自動換一次，不會一直重新整理）。
+   - 已經在操作 → 只在上面跳提示，由使用者按，不會打斷輸入。
+   直接比對程式內容，不用每次手動改版本號；網站重新發布但程式沒變（例如每天的棋譜連結）不會跳提示。 */
+(function(){
+  /* 只比對我們自己的程式區塊（<script data-app>），瀏覽器外掛塞進來的不算 */
+  const mine = Array.prototype.map.call(document.querySelectorAll('script[data-app]'), function(s){ return s.textContent.replace(/\r\n/g, '\n'); });
+  if(!/^https?:$/.test(location.protocol) || !mine.length || !window.fetch) return;
+  const pageUrl = location.pathname;
+  let touched = false, stale = false, busy = false, lastCheck = 0, sameLM = null;
+  ['pointerdown','keydown','input'].forEach(function(ev){ window.addEventListener(ev, function(){ touched = true; }, {capture:true, passive:true}); });
+  function reloadNew(){
+    return fetch(pageUrl, {cache:'reload'}).then(function(r){ return r.text(); }).catch(function(){}).then(function(){ location.reload(); });
+  }
+  function showBar(){
+    if(document.getElementById('newVersionBar')) return;
+    const bar = document.createElement('div');
+    bar.id = 'newVersionBar';
+    bar.className = 'no-print';
+    bar.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:100000;background:#a3222f;color:#fff;padding:12px 16px;display:flex;gap:14px;justify-content:center;align-items:center;flex-wrap:wrap;font-size:16px;box-shadow:0 2px 10px rgba(0,0,0,.3);';
+    const txt = document.createElement('span');
+    txt.textContent = '賽程表有新版本，這個畫面還是舊版，名字位置可能會跑掉。已經記錄的資料不會不見。';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '更新到新版';
+    btn.style.cssText = 'background:#fff;color:#a3222f;border:0;border-radius:999px;padding:8px 18px;font-size:16px;font-weight:700;cursor:pointer;';
+    btn.addEventListener('click', function(){
+      btn.disabled = true; btn.textContent = '更新中…';
+      setTimeout(reloadNew, 2000); /* 等剛剛的操作存檔、同步雲端完（存檔 0.3 秒＋雲端 1.2 秒）再換 */
+    });
+    bar.appendChild(txt); bar.appendChild(btn);
+    document.body.appendChild(bar);
+  }
+  function onStale(lm, atOpen){
+    stale = true;
+    let tried = null;
+    try{ tried = sessionStorage.getItem('qisaiAutoReload'); }catch(e){ tried = lm; }
+    if(atOpen && !touched && tried!==lm){
+      try{ sessionStorage.setItem('qisaiAutoReload', lm); }catch(e){ showBar(); return; }
+      reloadNew();
+      return;
+    }
+    showBar();
+  }
+  function check(atOpen){
+    if(stale || busy || Date.now()-lastCheck<30000) return;
+    busy = true; lastCheck = Date.now();
+    fetch(pageUrl, {method:'HEAD', cache:'no-store'}).then(function(r){
+      const lm = r.ok ? (r.headers.get('Last-Modified')||'') : '';
+      if(!lm || lm===sameLM) return;
+      return fetch(pageUrl, {cache:'no-store'}).then(function(r2){
+        if(!r2.ok) return;
+        const lm2 = r2.headers.get('Last-Modified')||'';
+        return r2.text().then(function(html){
+          if(!/<\/html>\s*$/.test(html)) return; /* 沒抓完整就下次再說 */
+          const net = html.replace(/\r\n/g, '\n');
+          if(mine.every(function(s){ return net.indexOf(s)!==-1; })){ sameLM = lm2; return; }
+          onStale(lm2, atOpen);
+        });
+      });
+    }).catch(function(){ /* 沒網路就算了，下次再檢查 */ }).then(function(){ busy = false; });
+  }
+  check(true);
+  setInterval(function(){ if(!document.hidden) check(false); }, 180000);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) check(false); });
+  window.addEventListener('focus', function(){ check(false); });
+})();
 
 /* 安全網：如果使用者一打開頁面就已經是登入狀態（瀏覽器記得之前的登入），
    那個早期區塊的onAuthStateChanged callback有可能在這個主程式之後的區塊
